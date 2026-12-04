@@ -1,0 +1,56 @@
+# Mixtape — Especificación
+
+App **local** (corre en `localhost` en tu Mac) para buscar y descargar canciones y playlists de YouTube,
+guardarlas con el **título limpio** y exportarlas a **USB (MP3)** o al **iPod nano (M4A/AAC)**.
+Uso personal: sin servidor público, sin cuentas de usuario.
+
+## Objetivos
+1. Pegar la URL de una canción o playlist, o buscar por texto ("artista canción").
+2. Ver una vista previa con título limpio, artista y duración, editables, y elegir qué descargar.
+3. Descargar en cola, con progreso en vivo y sin duplicados.
+4. Biblioteca local: buscar, editar título/artista y borrar.
+5. Exportar una selección a una unidad USB o a una carpeta, en MP3 o M4A, con volumen normalizado opcional.
+
+## Fuera de alcance (por ahora)
+- Servidor en la nube, Vercel o usuarios.
+- Guardar portadas. Las **portadas con IA** quedan para una fase futura: generadas en local (Flux/mflux),
+  una por playlist/USB, e incrustadas solo al exportar.
+- Tarjeta de regalo, empaquetar como app de escritorio.
+
+## Stack
+| Pieza | Tecnología |
+|---|---|
+| Interfaz | Next.js (App Router), React, Tailwind |
+| Backend | Route Handlers de Next.js (runtime Node) que lanzan `yt-dlp` y `ffmpeg` |
+| Datos | SQLite local (`better-sqlite3`) |
+| Progreso | Server-Sent Events |
+| Tests | Vitest |
+
+Requisitos del sistema: `brew install yt-dlp ffmpeg`.
+
+## Reglas de título
+- Si YouTube da el nombre de la pista (`track`), se usa ese.
+- Se quitan paréntesis o corchetes con "ruido": official, oficial, video, lyric(s), letra, audio, visualizer, HD, 4K, MV, live…
+- Se quita el artista: "Artista - Canción" o "Canción - Artista" → "Canción".
+- Se conserva "(feat. X)".
+- Referencia: función `limpiar_titulo` de `~/.local/bin/musica`.
+
+## Datos por canción
+id de YouTube, título, artista, álbum (opcional), año (opcional), duración, ruta del audio original, fecha de descarga.
+**Sin portada.**
+
+## Formatos de exportación
+- **MP3** (USB del coche): ID3v2.3, nombres de archivo seguros para FAT32, prefijo numérico para el orden, `.m3u` por playlist.
+- **M4A/AAC** (iPod nano): se exporta a una carpeta y se sincroniza con Finder.
+- Normalización opcional: `ffmpeg -af loudnorm`.
+
+## Fases
+1. **Setup**: proyecto, estructura, comprobación de yt-dlp y ffmpeg. ← actual
+2. **Vista previa**: URL o búsqueda → info con `yt-dlp -J`.
+3. **Limpieza de títulos** en TypeScript, con tests.
+4. **Descarga + cola** con progreso (SSE).
+5. **Biblioteca** en SQLite.
+6. **Exportar** a USB / iPod.
+7. **Extras**: búsqueda por texto, normalización.
+
+Flujo de trabajo: una rama por fase → prueba en local → merge a `main` solo con aprobación.
