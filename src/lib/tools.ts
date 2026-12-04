@@ -5,15 +5,15 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
-export type Herramienta = {
-  nombre: string;
+export type Tool = {
+  name: string;
   version: string | null; // null = no está instalada
 };
 
 // Ejecuta un comando y devuelve la primera línea de lo que imprime.
-async function primeraLinea(comando: string, args: string[]): Promise<string | null> {
+async function firstLine(command: string, args: string[]): Promise<string | null> {
   try {
-    const { stdout } = await execFileAsync(comando, args);
+    const { stdout } = await execFileAsync(command, args);
     return stdout.split("\n")[0].trim();
   } catch {
     return null;
@@ -21,15 +21,15 @@ async function primeraLinea(comando: string, args: string[]): Promise<string | n
 }
 
 // Comprueba que yt-dlp y ffmpeg estén instalados y devuelve sus versiones.
-export async function comprobarHerramientas(): Promise<Herramienta[]> {
+export async function checkTools(): Promise<Tool[]> {
   const [ytdlp, ffmpeg] = await Promise.all([
-    primeraLinea("yt-dlp", ["--version"]),
-    primeraLinea("ffmpeg", ["-version"]),
+    firstLine("yt-dlp", ["--version"]),
+    firstLine("ffmpeg", ["-version"]),
   ]);
 
   return [
-    { nombre: "yt-dlp", version: ytdlp },
+    { name: "yt-dlp", version: ytdlp },
     // "ffmpeg version 9.1 Copyright..." → "9.1"
-    { nombre: "ffmpeg", version: ffmpeg?.split(" ")[2] ?? null },
+    { name: "ffmpeg", version: ffmpeg?.split(" ")[2] ?? null },
   ];
 }

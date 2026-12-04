@@ -53,4 +53,6 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 6. **Exportar** a USB / iPod.
 7. **Extras**: búsqueda por texto, normalización.
 
+Convenciones: código en inglés; interfaz, comentarios y documentación en español (ver `CLAUDE.md`).
+
 Flujo de trabajo: una rama por fase → prueba en local → merge a `main` solo con aprobación.
