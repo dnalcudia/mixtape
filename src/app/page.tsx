@@ -1,69 +1,57 @@
-import Image from "next/image";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { comprobarHerramientas } from "@/lib/herramientas";
 
+// Esta página es un Server Component (el valor por defecto en el App Router):
+// se ejecuta en el servidor, puede lanzar comandos del sistema
+// y al navegador solo le llega el HTML resultante.
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-10 px-6 py-16">
+      {/* Parte estática: Next la prerenderiza al compilar */}
+      <header>
+        <h1 className="text-4xl font-bold tracking-tight">Mixtape</h1>
+        <p className="mt-2 text-neutral-500">
+          Descarga música y prepárala para tu USB o tu iPod.
+        </p>
+      </header>
+
+      <section className="rounded-xl border border-neutral-200 p-6 dark:border-neutral-800">
+        <h2 className="text-lg font-semibold">Herramientas del sistema</h2>
+        {/* Parte dinámica: se calcula en cada visita. Mientras tanto se muestra el fallback. */}
+        <Suspense fallback={<p className="mt-4 text-neutral-500">Comprobando…</p>}>
+          <EstadoHerramientas />
+        </Suspense>
+      </section>
+    </main>
+  );
+}
+
+async function EstadoHerramientas() {
+  // Le dice a Next: "esto depende de la petición, no lo guardes al compilar".
+  await connection();
+  const herramientas = await comprobarHerramientas();
+  const todoListo = herramientas.every((h) => h.version);
+
+  return (
+    <>
+      <ul className="mt-4 flex flex-col gap-2">
+        {herramientas.map((h) => (
+          <li key={h.nombre} className="flex items-center justify-between">
+            <span className="font-mono">{h.nombre}</span>
+            {h.version ? (
+              <span className="text-green-600">✓ {h.version}</span>
+            ) : (
+              <span className="text-red-600">✗ no instalada</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!todoListo && (
+        <p className="mt-4 text-sm text-neutral-500">
+          Instálalas con <code className="font-mono">brew install yt-dlp ffmpeg</code>.
+        </p>
+      )}
+    </>
   );
 }
