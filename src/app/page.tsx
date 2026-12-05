@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import Link from "next/link";
 import { checkTools } from "@/lib/tools";
 import UrlPreview from "@/components/UrlPreview";
 import DownloadQueue from "@/components/DownloadQueue";
@@ -28,21 +29,25 @@ export default function Home() {
 async function ToolStatus() {
   // Le dice a Next: "esto depende de la petición, no lo guardes al compilar".
   await connection();
-  const tools = await checkTools();
+  const { tools } = await checkTools();
+  const missing = tools.filter((t) => !t.installed);
 
   return (
-    <p className="flex gap-4">
-      {tools.map((tool) =>
-        tool.version ? (
-          <span key={tool.name}>
-            {tool.name} {tool.version}
-          </span>
-        ) : (
-          <span key={tool.name} className="text-red-400">
-            falta {tool.name} — brew install {tool.name}
-          </span>
-        ),
+    <Link href="/tools" transitionTypes={["nav-forward"]} className="group flex gap-4 hover:text-neutral-300">
+      {missing.length > 0 ? (
+        <span className="text-red-400">
+          falta {missing.map((t) => t.id).join(" y ")}: instálalo desde herramientas →
+        </span>
+      ) : (
+        <>
+          {tools.map((t) => (
+            <span key={t.id}>
+              {t.id} {t.version}
+            </span>
+          ))}
+          <span className="text-neutral-700 group-hover:text-neutral-300">herramientas →</span>
+        </>
       )}
-    </p>
+    </Link>
   );
 }
