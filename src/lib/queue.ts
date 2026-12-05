@@ -5,7 +5,7 @@
 // - si paras el servidor, lo pendiente se pierde (lo ya descargado queda en SQLite).
 import { EventEmitter } from "node:events";
 import { downloadAudio, measureLoudness } from "./audio";
-import { hasTrack, saveTrack } from "./db";
+import { addTracksToPlaylist, ensureSourcePlaylist, hasTrack, nextPosition, saveTrack } from "./db";
 import type { QueueJob, Track } from "./types";
 
 const CONCURRENCY = 2; // descargas simultáneas (más puede hacer que YouTube limite)
@@ -13,6 +13,8 @@ const CONCURRENCY = 2; // descargas simultáneas (más puede hacer que YouTube l
 class DownloadQueue {
   private jobs = new Map<string, QueueJob>(); // Map conserva el orden de inserción
   private tracks = new Map<string, Track>();
+  // Si la canción vino de una playlist: a qué carpeta va y en qué posición (el orden de la playlist)
+  private destinations = new Map<string, { playlistId: number; position: number }>();
   private running = 0;
   // Avisa a quien escuche (las conexiones SSE) cada vez que algo cambia.
   readonly events = new EventEmitter();
@@ -26,12 +28,20 @@ class DownloadQueue {
   }
 
   // Añade canciones. Las ya descargadas o ya en cola no se repiten.
-  add(tracks: Track[]): void {
-    for (const track of tracks) {
+  // Con playlist, todas van a su carpeta (creada la primera vez); las que ya estaban en la biblioteca, al momento.
+  add(tracks: Track[], playlist?: { sourceId: string; name: string }): void {
+    const playlistId = playlist ? ensureSourcePlaylist(playlist.sourceId, playlist.name) : null;
+    const start = playlistId ? nextPosition(playlistId) : 0;
+
+    tracks.forEach((track, i) => {
+      if (playlistId) {
+        if (hasTrack(track.id)) addTracksToPlaylist(playlistId, [track.id], start + i);
+        else this.destinations.set(track.id, { playlistId, position: start + i });
+      }
       const existing = this.jobs.get(track.id);
       // Ya en marcha: no se repite. Las terminadas se vuelven a evaluar
       // (si se borró de la biblioteca, se puede descargar otra vez).
-      if (existing && ["queued", "downloading", "measuring"].includes(existing.status)) continue;
+      if (existing && ["queued", "downloading", "measuring"].includes(existing.status)) return;
 
       const job: QueueJob = {
         id: track.id,
@@ -43,7 +53,7 @@ class DownloadQueue {
       this.jobs.delete(track.id); // al reintentar, pasa al final de la lista
       this.jobs.set(track.id, job);
       this.tracks.set(track.id, track);
-    }
+    });
     this.changed();
     this.next();
   }
@@ -108,6 +118,11 @@ class DownloadQueue {
         codec,
         loudness,
       });
+      const destination = this.destinations.get(id);
+      if (destination) {
+        addTracksToPlaylist(destination.playlistId, [id], destination.position);
+        this.destinations.delete(id);
+      }
       this.update(id, { status: "done" });
     } catch (err) {
       this.update(id, { status: "error", error: (err as Error).message });

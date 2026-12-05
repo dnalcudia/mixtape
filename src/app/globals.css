@@ -25,3 +25,198 @@ body {
     0 0 8px #0a0a0a,
     0 0 14px #0a0a0a;
 }
+
+/* Casillas propias para toda la app: cuadrado redondeado con borde fino; marcada, blanca con ✓ oscura.
+   appearance: none quita el dibujo del sistema y deja un elemento que se puede pintar con CSS.
+   La ✓ y el guion son SVG dentro de la URL (data URI). */
+input[type="checkbox"] {
+  appearance: none;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  border: 1px solid #404040;
+  border-radius: 5px;
+  background: transparent center / 11px no-repeat;
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    transform 150ms,
+    opacity 150ms;
+}
+input[type="checkbox"]:hover {
+  border-color: #737373;
+}
+input[type="checkbox"]:active {
+  transform: scale(0.88); /* pequeño "clic" al pulsar */
+}
+input[type="checkbox"]:checked {
+  border-color: #f5f5f5;
+  background-color: #f5f5f5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 4.9 8.5 9.5 3.5' fill='none' stroke='%230a0a0a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* "todas" con solo algunas elegidas: un guion */
+input[type="checkbox"]:indeterminate {
+  border-color: #a3a3a3;
+  background-color: #a3a3a3;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' stroke='%230a0a0a' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+input[type="checkbox"]:focus-visible {
+  outline: 2px solid #737373;
+  outline-offset: 2px;
+}
+
+/* La barra de elegidas sube desde abajo; el menú aparece creciendo un poco */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96); /* el centrado (-50%) va aparte, en la propiedad translate */
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+.animate-rise {
+  animation: rise 320ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+/* Fila nueva que se abre (carpeta nueva) */
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.animate-unfold {
+  animation: unfold 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.animate-pop {
+  animation: pop 180ms cubic-bezier(0.32, 0.72, 0, 1);
+  transform-origin: bottom left;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  /* Fila nueva que se abre (carpeta nueva) */
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.animate-unfold {
+  animation: unfold 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.animate-pop {
+    animation: none;
+  }
+}
+
+/* ── Transiciones entre pantallas (View Transitions) ─────────────────────────────
+   Durante la animación, el navegador muestra "fotos" del contenido viejo (old) y del nuevo (new)
+   en una capa superior, y las anima con estas reglas. */
+
+/* Deslizamiento: el viejo se va rápido y el nuevo llega con calma (asimetría a propósito) */
+::view-transition-old(.nav-forward) {
+  --slide-offset: -48px;
+  animation:
+    160ms ease-in both vt-fade reverse,
+    380ms cubic-bezier(0.32, 0.72, 0, 1) both vt-slide reverse;
+}
+::view-transition-new(.nav-forward) {
+  --slide-offset: 48px;
+  animation:
+    240ms ease-out 120ms both vt-fade,
+    420ms cubic-bezier(0.32, 0.72, 0, 1) both vt-slide;
+}
+::view-transition-old(.nav-back) {
+  --slide-offset: 48px;
+  animation:
+    160ms ease-in both vt-fade reverse,
+    380ms cubic-bezier(0.32, 0.72, 0, 1) both vt-slide reverse;
+}
+::view-transition-new(.nav-back) {
+  --slide-offset: -48px;
+  animation:
+    240ms ease-out 120ms both vt-fade,
+    420ms cubic-bezier(0.32, 0.72, 0, 1) both vt-slide;
+}
+@keyframes vt-fade {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes vt-slide {
+  from {
+    translate: var(--slide-offset);
+  }
+  to {
+    translate: 0;
+  }
+}
+
+/* El nombre de la carpeta viaja de la fila de la lista al título (y vuelve) */
+::view-transition-group(.morph) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+/* Sin estirar las fotos del texto: se mueven y se funden con su tamaño natural, ancladas a la izquierda */
+::view-transition-old(.morph),
+::view-transition-new(.morph) {
+  height: 100%;
+  width: auto;
+  object-fit: none;
+  object-position: left center;
+}
+
+/* La navegación de arriba no se mueve: es el punto de referencia */
+::view-transition-group(site-header) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(site-header) {
+  display: none;
+}
+::view-transition-new(site-header) {
+  animation: none;
+}
+
+/* El resto (fondo, ondas, reproductor) se queda tal cual, sin fundido: así las ondas no se congelan */
+::view-transition-old(root) {
+  display: none;
+}
+::view-transition-new(root) {
+  animation: none;
+}
+
+/* Los clics atraviesan la capa de la animación: la página sigue respondiendo mientras se anima */
+::view-transition {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}

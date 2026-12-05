@@ -33,26 +33,51 @@ function formatSize(bytes: number): string {
   return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
 }
 
-export default function Exporter({ tracks, destinations }: { tracks: ExportTrack[]; destinations: Destination[] }) {
+type ExportFolder = { id: number; name: string; trackIds: string[] };
+
+type Props = {
+  tracks: ExportTrack[];
+  folders: ExportFolder[];
+  initialFolderId: number | null; // de ?carpeta=… (enlace "exportar" de una carpeta)
+  destinations: Destination[];
+};
+
+export default function Exporter({ tracks, folders, initialFolderId, destinations }: Props) {
   const router = useRouter();
-  const [name, setName] = useState("mixtape");
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  // "Desde": toda la biblioteca (null) o una carpeta, con sus canciones en el orden de la carpeta
+  const listFor = (folderId: number | null): ExportTrack[] => {
+    const folder = folders.find((f) => f.id === folderId);
+    return folder ? folder.trackIds.flatMap((id) => byId.get(id) ?? []) : tracks;
+  };
+  const initialFolder = folders.find((f) => f.id === initialFolderId) ?? null;
+  const [sourceId, setSourceId] = useState<number | null>(initialFolder?.id ?? null);
+  const source = listFor(sourceId);
+  const [name, setName] = useState(initialFolder?.name ?? "mixtape");
   const [format, setFormat] = useState<ExportFormat>("mp3");
   // Si hay un USB conectado, se propone como destino
   const [destinationId, setDestinationId] = useState(destinations.find((d) => d.id !== "local")?.id ?? "local");
   const [normalizeVolume, setNormalizeVolume] = useState(true);
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(tracks.map((t) => t.id)));
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(listFor(initialFolder?.id ?? null).map((t) => t.id)));
   const [query, setQuery] = useState("");
   const [progress, setProgress] = useState<Progress>({ state: "idle" });
 
   const destination = destinations.find((d) => d.id === destinationId) ?? destinations[0];
   const q = normalize(query.trim());
-  const visible = q ? tracks.filter((t) => normalize(`${t.title} ${t.artist}`).includes(q)) : tracks;
-  // El orden de exportación es el de la lista
-  const chosen = tracks.filter((t) => selected.has(t.id));
+  const visible = q ? source.filter((t) => normalize(`${t.title} ${t.artist}`).includes(q)) : source;
+  // El orden de exportación es el de la lista (el de la carpeta, si se exporta una)
+  const chosen = source.filter((t) => selected.has(t.id));
   const totalSeconds = chosen.reduce((sum, t) => sum + (t.duration ?? 0), 0);
   const estimated = estimateBytes(totalSeconds, format);
   const tooBig = estimated > destination.free;
   const running = progress.state === "running";
+
+  // Cambiar el origen marca todas sus canciones y, si es una carpeta, usa su nombre para el mix
+  function changeSource(folderId: number | null) {
+    setSourceId(folderId);
+    setSelected(new Set(listFor(folderId).map((t) => t.id)));
+    setName(folders.find((f) => f.id === folderId)?.name ?? "mixtape");
+  }
 
   function toggle(id: string, on: boolean) {
     setSelected((current) => {
@@ -122,6 +147,26 @@ export default function Exporter({ tracks, destinations }: { tracks: ExportTrack
 
       {/* Opciones */}
       <div className="flex flex-col gap-3 text-neutral-500">
+        {folders.length > 0 && (
+          <div className="flex items-baseline gap-6">
+            <span className="w-20 text-neutral-600">desde</span>
+            <select
+              value={sourceId ?? ""}
+              onChange={(e) => changeSource(e.target.value ? Number(e.target.value) : null)}
+              className="bg-transparent text-neutral-100 outline-none"
+              aria-label="Exportar desde"
+            >
+              <option value="" className="bg-neutral-900">
+                toda la biblioteca
+              </option>
+              {folders.map((f) => (
+                <option key={f.id} value={f.id} className="bg-neutral-900">
+                  carpeta «{f.name}»
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="flex items-baseline gap-6">
           <span className="w-20 text-neutral-600">formato</span>
           {FORMATS.map((f) => (
@@ -162,7 +207,7 @@ export default function Exporter({ tracks, destinations }: { tracks: ExportTrack
               type="checkbox"
               checked={normalizeVolume}
               onChange={(e) => setNormalizeVolume(e.target.checked)}
-              className="accent-neutral-200"
+             
             />
             <span className={normalizeVolume ? "text-neutral-100" : ""}>igualar a −14 LUFS</span>
           </span>
@@ -175,9 +220,9 @@ export default function Exporter({ tracks, destinations }: { tracks: ExportTrack
           <label className="flex cursor-pointer items-center gap-3 hover:text-neutral-300">
             <input
               type="checkbox"
-              checked={chosen.length === tracks.length}
-              onChange={(e) => setSelected(new Set(e.target.checked ? tracks.map((t) => t.id) : []))}
-              className="accent-neutral-200"
+              checked={source.length > 0 && chosen.length === source.length}
+              onChange={(e) => setSelected(new Set(e.target.checked ? source.map((t) => t.id) : []))}
+             
             />
             todas
           </label>
@@ -199,7 +244,7 @@ export default function Exporter({ tracks, destinations }: { tracks: ExportTrack
                   type="checkbox"
                   checked={selected.has(track.id)}
                   onChange={(e) => toggle(track.id, e.target.checked)}
-                  className="accent-neutral-200"
+                 
                 />
                 <span className="min-w-0 flex-1 truncate text-neutral-100">
                   {track.title} <span className="text-neutral-500">· {track.artist}</span>
