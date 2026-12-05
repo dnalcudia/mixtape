@@ -8,8 +8,7 @@ import DownloadQueue from "@/components/DownloadQueue";
 // el servidor envía su HTML inicial y luego el navegador los "hidrata" para que respondan.
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-16 px-6 py-20 text-sm">
-      <h1 className="text-neutral-500">mixtape</h1>
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-16 px-6 pb-20 text-sm">
 
       <UrlPreview />
       <DownloadQueue />
