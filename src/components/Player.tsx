@@ -10,6 +10,8 @@ type Props = {
   position: number; // 3 → "3 de 12"
   queueLength: number;
   shuffle: boolean;
+  crossfade: number; // segundos (0 = sin fundido)
+  onCrossfade: () => void; // pasa a la siguiente opción: 0 → 3 → 6 → 10 → 0
   onToggle: () => void;
   onNext: () => void;
   onPrevious: () => void;
@@ -34,8 +36,8 @@ function SkipIcon({ flip = false }: { flip?: boolean }) {
 }
 
 export default function Player(props: Props) {
-  const { title, artist, playing, time, duration, position, queueLength, shuffle } = props;
-  const { onToggle, onNext, onPrevious, onShuffle, onSeek, onClose } = props;
+  const { title, artist, playing, time, duration, position, queueLength, shuffle, crossfade } = props;
+  const { onToggle, onNext, onPrevious, onShuffle, onCrossfade, onSeek, onClose } = props;
   const progress = duration ? Math.min(time / duration, 1) : 0;
 
   return (
@@ -64,7 +66,11 @@ export default function Player(props: Props) {
           <button onClick={onPrevious} className="hover:text-white" aria-label="Anterior">
             <SkipIcon flip />
           </button>
-          <button onClick={onToggle} className="w-5 text-center text-neutral-200 hover:text-white" aria-label={playing ? "Pausa" : "Reproducir"}>
+          <button
+            onClick={onToggle}
+            className="w-5 text-center text-neutral-200 hover:text-white"
+            aria-label={playing ? "Pausa" : "Reproducir"}
+          >
             {playing ? "❚❚" : "▶"}
           </button>
           <button onClick={onNext} className="hover:text-white" aria-label="Siguiente">
@@ -75,6 +81,13 @@ export default function Player(props: Props) {
           <span className="text-neutral-100">{title}</span>
           <span className="text-neutral-500"> · {artist}</span>
         </span>
+        <button
+          onClick={onCrossfade}
+          className={`tabular-nums ${crossfade ? "text-neutral-300 hover:text-white" : "text-neutral-600 hover:text-neutral-300"}`}
+          title="Fundido entre canciones: pulsa para cambiar (sin / 3 / 6 / 10 s)"
+        >
+          {crossfade ? `fundido ${crossfade} s` : "sin fundido"}
+        </button>
         <button
           onClick={onShuffle}
           className={shuffle ? "text-neutral-100" : "text-neutral-600 hover:text-neutral-300"}

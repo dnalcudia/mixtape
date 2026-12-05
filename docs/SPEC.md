@@ -124,11 +124,13 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Exportar: elegir "desde" toda la biblioteca o una carpeta; el nombre del mixtape se rellena con el de la carpeta.
    - Datos: `playlists (id, name, source_id, created_at)` y `playlist_tracks (playlist_id, track_id, position)`,
      con borrado en cascada.
-11. **Fundido entre canciones** (solo en la app; lo exportado no cambia):
+11. **Fundido entre canciones** ✓ (solo en la app; lo exportado no cambia):
    - Al acercarse el final, la siguiente empieza a sonar mientras la actual baja de volumen.
    - Dos `<audio>` alternándose, cada uno con su ganancia en Web Audio; las ondas escuchan la mezcla.
    - Duración ajustable en el reproductor: sin fundido / 3 / 6 / 10 s (6 por defecto), guardada en `localStorage`.
    - Saltar a mano (siguiente, anterior, elegir otra) también funde, pero más rápido (1 s).
+   - Curvas de igual potencia (seno / coseno) para que no haya bajón a mitad. El fundido nunca dura más que un tercio
+     de la canción ni más de lo que le queda. Pausar a mitad de un fundido lo completa al instante.
 12. **Portada con degradado** al exportar:
    - Se muestra un degradado al azar, con los colores de una canción al azar del mixtape; "otro" saca uno nuevo.
    - El elegido se incrusta como portada en **todas** las canciones exportadas (MP3 y M4A) y como `cover.jpg`.
