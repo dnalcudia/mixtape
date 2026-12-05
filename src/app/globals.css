@@ -32,10 +32,10 @@ body {
 input[type="checkbox"] {
   appearance: none;
   flex-shrink: 0;
-  width: 15px;
-  height: 15px;
+  width: 0.9375rem; /* 15 px; en rem para que escale con la letra en pantallas grandes */
+  height: 0.9375rem;
   border: 1px solid #404040;
-  border-radius: 5px;
+  border-radius: 0.3125rem;
   background: transparent center / 11px no-repeat;
   cursor: pointer;
   transition:
@@ -65,9 +65,19 @@ input[type="checkbox"]:disabled {
   cursor: default;
   opacity: 0.4;
 }
+/* Foco de teclado, igual en toda la app. :focus-visible solo se activa al navegar con el teclado
+   (Tab), no al hacer clic: así no aparecen contornos al usar el ratón. */
+:where(a, button, select, summary, [role="slider"], [tabindex]):focus-visible,
 input[type="checkbox"]:focus-visible {
-  outline: 2px solid #737373;
-  outline-offset: 2px;
+  outline: 1.5px solid #737373;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+/* Campos de texto sin línea propia (títulos editables de cada fila): una línea fina debajo al enfocarlos.
+   Los que ya dibujan su propia línea o caja llevan data-own-focus. */
+input:not([type="checkbox"]):not([data-own-focus]):focus-visible {
+  outline: none;
+  box-shadow: 0 1px 0 #525252;
 }
 
 /* La barra de elegidas sube desde abajo; el menú aparece creciendo un poco */
@@ -160,6 +170,19 @@ input[type="checkbox"]:focus-visible {
   .animate-line-out,
   .animate-fade-right {
     animation: none;
+  }
+}
+
+/* Pantallas grandes: toda la interfaz crece un poco. Tailwind mide en rem (relativo al tamaño de letra
+   de <html>), así que cambiando solo ese tamaño, textos, espacios y el ancho de la columna escalan juntos. */
+@media (min-width: 1800px) {
+  html {
+    font-size: 112.5%; /* 18 px */
+  }
+}
+@media (min-width: 2400px) {
+  html {
+    font-size: 125%; /* 20 px */
   }
 }
 

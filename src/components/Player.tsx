@@ -1,5 +1,8 @@
 "use client";
-// Barra de reproducción fija abajo. No tiene estado propio: la controla <Library /> (componente "controlado").
+// Barra de reproducción fija abajo. La controla <PlayerProvider /> (componente "controlado");
+// su único estado propio es si el menú ⋯ está abierto.
+
+import { useEffect, useRef, useState } from "react";
 
 type Props = {
   title: string;
@@ -11,7 +14,8 @@ type Props = {
   queueLength: number;
   shuffle: boolean;
   crossfade: number; // segundos (0 = sin fundido)
-  onCrossfade: () => void; // pasa a la siguiente opción: 0 → 3 → 6 → 10 → 0
+  crossfadeOptions: number[];
+  onCrossfade: (seconds: number) => void;
   onToggle: () => void;
   onNext: () => void;
   onPrevious: () => void;
@@ -35,15 +39,39 @@ function SkipIcon({ flip = false }: { flip?: boolean }) {
   );
 }
 
+// Icono de aleatorio: dos flechas que se cruzan
+function ShuffleIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+      <path d="M1.5 4h2.6c1.1 0 2.1.6 2.7 1.5l2.4 5c.6.9 1.6 1.5 2.7 1.5h2.6M1.5 12h2.6c1.1 0 2.1-.6 2.7-1.5M9.2 5.5c.6-.9 1.6-1.5 2.7-1.5h2.6M12.5 2l2 2-2 2M12.5 10l2 2-2 2" />
+    </svg>
+  );
+}
+
 export default function Player(props: Props) {
-  const { title, artist, playing, time, duration, position, queueLength, shuffle, crossfade } = props;
+  const { title, artist, playing, time, duration, position, queueLength, shuffle, crossfade, crossfadeOptions } = props;
   const { onToggle, onNext, onPrevious, onShuffle, onCrossfade, onSeek, onClose } = props;
   const progress = duration ? Math.min(time / duration, 1) : 0;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Menú ⋯ abierto: se cierra con clic fuera o Escape
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointer = (e: PointerEvent) => !menuRef.current?.contains(e.target as Node) && setMenuOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
 
   return (
     <div
       style={{ viewTransitionName: "player" }} // capa propia en las transiciones: siempre por encima del contenido
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-900 bg-[#0a0a0a] text-sm"
+      className="group/player fixed inset-x-0 bottom-0 z-20 border-t border-neutral-900 bg-[#0a0a0a] text-sm"
     >
       {/* Línea de progreso: clic para saltar a ese punto */}
       <div
@@ -84,28 +112,59 @@ export default function Player(props: Props) {
           <span className="text-neutral-100">{title}</span>
           <span className="text-neutral-500"> · {artist}</span>
         </span>
-        <button
-          onClick={onCrossfade}
-          className={`tabular-nums ${crossfade ? "text-neutral-300 hover:text-white" : "text-neutral-600 hover:text-neutral-300"}`}
-          title="Fundido entre canciones: pulsa para cambiar (sin / 3 / 6 / 10 s)"
-        >
-          {crossfade ? `fundido ${crossfade} s` : "sin fundido"}
-        </button>
-        <button
-          onClick={onShuffle}
-          className={shuffle ? "text-neutral-100" : "text-neutral-600 hover:text-neutral-300"}
-          aria-pressed={shuffle}
-        >
-          aleatorio
-        </button>
+        {/* Posición en la cola: solo al pasar el ratón por el reproductor */}
         {queueLength > 1 && (
-          <span className="tabular-nums text-neutral-600" title="Posición en la cola">
+          <span className="max-w-0 overflow-hidden whitespace-nowrap tabular-nums text-neutral-600 opacity-0 transition-all duration-300 group-hover/player:max-w-24 group-hover/player:opacity-100 group-focus-within/player:max-w-24 group-focus-within/player:opacity-100">
             {position} de {queueLength}
           </span>
         )}
         <span className="tabular-nums text-neutral-500">
           {clock(time)} / {clock(duration)}
         </span>
+        <button
+          onClick={onShuffle}
+          className={shuffle ? "text-neutral-100" : "text-neutral-600 hover:text-neutral-300"}
+          aria-pressed={shuffle}
+          aria-label="Aleatorio"
+          title={shuffle ? "Aleatorio: activado" : "Aleatorio"}
+        >
+          <ShuffleIcon />
+        </button>
+        {/* Menú ⋯ con los ajustes que se tocan poco (por ahora, el fundido entre canciones) */}
+        <div ref={menuRef} className="relative">
+          <button
+            onClick={() => setMenuOpen((open) => !open)}
+            className={menuOpen ? "text-white" : "text-neutral-600 hover:text-neutral-300"}
+            aria-label="Más opciones"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+          >
+            ⋯
+          </button>
+          {menuOpen && (
+            <div
+              role="menu"
+              className="animate-pop absolute right-0 bottom-full mb-3 w-44 rounded-xl border border-neutral-800 bg-neutral-950/95 p-1 shadow-[0_16px_48px_-12px_rgba(0,0,0,0.9)] backdrop-blur-md [transform-origin:bottom_right]"
+            >
+              <p className="px-3 pt-1.5 pb-1 text-xs text-neutral-600">fundido entre canciones</p>
+              {crossfadeOptions.map((seconds) => (
+                <button
+                  key={seconds}
+                  role="menuitemradio"
+                  aria-checked={seconds === crossfade}
+                  onClick={() => {
+                    onCrossfade(seconds);
+                    setMenuOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left hover:bg-neutral-900 ${seconds === crossfade ? "text-neutral-100" : "text-neutral-400"}`}
+                >
+                  {seconds ? `${seconds} s` : "sin fundido"}
+                  {seconds === crossfade && <span aria-hidden>✓</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <button onClick={onClose} className="text-neutral-600 hover:text-neutral-300" aria-label="Cerrar reproductor">
           ×
         </button>

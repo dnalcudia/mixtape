@@ -110,6 +110,7 @@ export default function SelectionBar({ count, folders, inFolder, raised, onAdd, 
                   className="flex items-center gap-2 px-2 py-1"
                 >
                   <input
+                    data-own-focus
                     autoFocus
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}

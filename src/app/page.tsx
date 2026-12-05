@@ -11,7 +11,7 @@ import Slide from "@/components/Slide";
 export default function Home() {
   return (
     <Slide>
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-16 px-6 pb-20 text-sm">
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-12 px-6 pb-20 text-sm">
         <UrlPreview />
         <DownloadQueue />
 
@@ -32,22 +32,14 @@ async function ToolStatus() {
   const { tools } = await checkTools();
   const missing = tools.filter((t) => !t.installed);
 
-  return (
-    <Link href="/tools" transitionTypes={["nav-forward"]} className="group flex gap-4 hover:text-neutral-300">
-      {missing.length > 0 ? (
-        <span className="text-red-400">
-          falta {missing.map((t) => t.id).join(" y ")}: instálalo desde herramientas →
-        </span>
-      ) : (
-        <>
-          {tools.map((t) => (
-            <span key={t.id}>
-              {t.id} {t.version}
-            </span>
-          ))}
-          <span className="text-neutral-700 group-hover:text-neutral-300">herramientas →</span>
-        </>
-      )}
+  // Si todo está instalado, basta un enlace discreto; si falta algo, se avisa en rojo
+  return missing.length > 0 ? (
+    <Link href="/tools" transitionTypes={["nav-forward"]} className="text-red-400 hover:text-red-300">
+      falta {missing.map((t) => t.id).join(" y ")}: instálalo desde herramientas →
+    </Link>
+  ) : (
+    <Link href="/tools" transitionTypes={["nav-forward"]} className="text-neutral-700 hover:text-neutral-300">
+      herramientas
     </Link>
   );
 }

@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { cleanTrack } from "./cleanTitle";
 import type { Track, UrlInfo } from "./types";
+import { friendlyToolError } from "./friendlyError";
 
 const execFileAsync = promisify(execFile);
 
@@ -82,9 +83,11 @@ async function runYtDlp(args: string[], notFound: string): Promise<YtDlpEntry> {
     });
     return JSON.parse(stdout);
   } catch (err) {
-    const stderr = (err as { stderr?: string }).stderr ?? "";
-    if (/private|unavailable|not available/i.test(stderr)) throw new YoutubeError(notFound);
-    throw new YoutubeError("yt-dlp no pudo leer eso.");
+    const { stderr = "", code } = err as { stderr?: string; code?: string };
+    if (code === "ENOENT") throw new YoutubeError(friendlyToolError("yt-dlp", "", code));
+    if (/private|unavailable|not available|does not exist/i.test(stderr) && !/country/i.test(stderr))
+      throw new YoutubeError(notFound);
+    throw new YoutubeError(friendlyToolError("yt-dlp", stderr));
   }
 }
 

@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import type { ApiError, Track, UrlInfo } from "@/lib/types";
+import { ErrorDetail } from "./DownloadQueue";
 
 // Una fila de la vista previa: la canción más lo que el usuario puede cambiar.
 type PreviewRow = Track & { selected: boolean; duplicate: boolean };
@@ -157,7 +158,8 @@ export default function UrlPreview() {
       // De una playlist: el servidor las guarda también en una carpeta con su nombre
       body: JSON.stringify({
         tracks,
-        playlist: status.state === "ready" && status.playlistId ? { id: status.playlistId, name: status.title } : undefined,
+        playlist:
+          status.state === "ready" && status.playlistId ? { id: status.playlistId, name: status.title } : undefined,
       }),
     });
     setSending(false);
@@ -172,8 +174,12 @@ export default function UrlPreview() {
 
   return (
     <section className="flex flex-col gap-10">
-      <form onSubmit={handleSubmit} className="flex items-center gap-4 border-b border-neutral-800 focus-within:border-neutral-500">
+      <form
+        onSubmit={handleSubmit}
+        className="flex items-center gap-4 border-b border-neutral-800 focus-within:border-neutral-500"
+      >
         <input
+          data-own-focus
           type="text"
           required
           value={url}
@@ -193,7 +199,7 @@ export default function UrlPreview() {
 
       {status.state === "error" && (
         <p className="flex justify-between gap-4 text-red-400">
-          {status.message}
+          <ErrorDetail message={status.message} />
           <button onClick={clear} className="text-neutral-600 hover:text-neutral-300">
             quitar
           </button>
@@ -218,12 +224,7 @@ export default function UrlPreview() {
 
           {rows.length > 1 && (
             <label className="flex w-fit cursor-pointer items-center gap-3 text-neutral-500 hover:text-neutral-300">
-              <input
-                type="checkbox"
-                checked={allSelected}
-                onChange={(e) => selectAll(e.target.checked)}
-               
-              />
+              <input type="checkbox" checked={allSelected} onChange={(e) => selectAll(e.target.checked)} />
               {isSearch ? "todas en esta página" : "todas"}
             </label>
           )}
@@ -239,7 +240,6 @@ export default function UrlPreview() {
                   checked={row.selected}
                   onChange={(e) => updateRow(row.id, { selected: e.target.checked })}
                   aria-label={`Seleccionar ${row.title}`}
-                 
                 />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <input
@@ -257,6 +257,21 @@ export default function UrlPreview() {
                   />
                 </div>
                 {row.duplicate && <span className="text-xs text-neutral-500">duplicada</span>}
+                {/* Al buscar por nombre: abrir el vídeo en YouTube para escucharlo antes de decidir.
+                    target="_blank" abre otra pestaña; rel="noopener noreferrer" impide que esa pestaña
+                    controle la app y que YouTube sepa desde dónde llegaste. */}
+                {isSearch && (
+                  <a
+                    href={`https://www.youtube.com/watch?v=${encodeURIComponent(row.id)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-neutral-600 transition-colors hover:text-neutral-200"
+                    title={`Abrir en YouTube: ${row.originalTitle}`}
+                    aria-label={`Abrir «${row.title}» en YouTube`}
+                  >
+                    youtube ↗
+                  </a>
+                )}
                 <span className="tabular-nums text-neutral-500">{formatDuration(row.duration)}</span>
               </li>
             ))}

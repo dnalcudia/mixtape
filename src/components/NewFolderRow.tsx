@@ -53,6 +53,7 @@ export default function NewFolderRow({ onCreate, onClosed }: Props) {
           className={`absolute inset-x-0 bottom-0 h-px origin-left bg-neutral-600 transition-colors group-focus-within:bg-neutral-300 ${phase === "open" ? "animate-line-in" : "animate-line-out"}`}
         />
         <input
+          data-own-focus
           ref={inputRef}
           autoFocus
           value={name}

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { estimateBytes, type ExportFormat } from "@/lib/exportFormat";
 import type { Destination, ExportEvent } from "@/lib/exporter"; // solo tipos: no arrastra código de servidor
 import { revealFolder } from "@/app/export/actions";
+import { EmptyLibrary } from "./Library";
 
 type ExportTrack = { id: string; title: string; artist: string; duration: number | null };
 
@@ -58,7 +59,9 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   // Si hay un USB conectado, se propone como destino
   const [destinationId, setDestinationId] = useState(destinations.find((d) => d.id !== "local")?.id ?? "local");
   const [normalizeVolume, setNormalizeVolume] = useState(true);
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(listFor(initialFolder?.id ?? null).map((t) => t.id)));
+  const [selected, setSelected] = useState<Set<string>>(
+    () => new Set(listFor(initialFolder?.id ?? null).map((t) => t.id)),
+  );
   const [query, setQuery] = useState("");
   const [progress, setProgress] = useState<Progress>({ state: "idle" });
 
@@ -132,7 +135,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   }
 
   if (tracks.length === 0) {
-    return <p className="text-neutral-600">la biblioteca está vacía: descarga algo primero</p>;
+    return <EmptyLibrary />;
   }
 
   return (
@@ -141,6 +144,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder="nombre del mix"
+        data-own-focus
         className="border-b border-neutral-800 bg-transparent py-3 outline-none placeholder:text-neutral-600 focus:border-neutral-500"
         aria-label="Nombre del mix"
       />
@@ -203,12 +207,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
         <label className="flex w-fit cursor-pointer items-baseline gap-6">
           <span className="w-20 text-neutral-600">volumen</span>
           <span className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              checked={normalizeVolume}
-              onChange={(e) => setNormalizeVolume(e.target.checked)}
-             
-            />
+            <input type="checkbox" checked={normalizeVolume} onChange={(e) => setNormalizeVolume(e.target.checked)} />
             <span className={normalizeVolume ? "text-neutral-100" : ""}>igualar a −14 LUFS</span>
           </span>
         </label>
@@ -222,7 +221,6 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
               type="checkbox"
               checked={source.length > 0 && chosen.length === source.length}
               onChange={(e) => setSelected(new Set(e.target.checked ? source.map((t) => t.id) : []))}
-             
             />
             todas
           </label>
@@ -244,7 +242,6 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
                   type="checkbox"
                   checked={selected.has(track.id)}
                   onChange={(e) => toggle(track.id, e.target.checked)}
-                 
                 />
                 <span className="min-w-0 flex-1 truncate text-neutral-100">
                   {track.title} <span className="text-neutral-500">· {track.artist}</span>
