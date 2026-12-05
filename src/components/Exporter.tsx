@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { estimateBytes, type ExportFormat } from "@/lib/exportFormat";
 import type { Destination, ExportEvent } from "@/lib/exporter"; // solo tipos: no arrastra código de servidor
+import { matchesQuery } from "@/lib/search";
 import { revealFolder } from "@/app/export/actions";
 import { EmptyLibrary } from "./Library";
 
@@ -20,10 +21,6 @@ const FORMATS: { value: ExportFormat; label: string; hint: string }[] = [
   { value: "mp3", label: "mp3", hint: "usb · coche" },
   { value: "m4a", label: "m4a", hint: "ipod" },
 ];
-
-function normalize(text: string): string {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-}
 
 function formatDuration(seconds: number | null): string {
   if (seconds == null) return "–";
@@ -55,6 +52,8 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   const [sourceId, setSourceId] = useState<number | null>(initialFolder?.id ?? null);
   const source = listFor(sourceId);
   const [name, setName] = useState(initialFolder?.name ?? "mixtape");
+  // ¿Lo escribió la persona? Entonces cambiar el origen ya no lo pisa (si vacía el campo, vuelve a ser automático)
+  const [nameEdited, setNameEdited] = useState(false);
   const [format, setFormat] = useState<ExportFormat>("mp3");
   // Si hay un USB conectado, se propone como destino
   const [destinationId, setDestinationId] = useState(destinations.find((d) => d.id !== "local")?.id ?? "local");
@@ -66,8 +65,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   const [progress, setProgress] = useState<Progress>({ state: "idle" });
 
   const destination = destinations.find((d) => d.id === destinationId) ?? destinations[0];
-  const q = normalize(query.trim());
-  const visible = q ? source.filter((t) => normalize(`${t.title} ${t.artist}`).includes(q)) : source;
+  const visible = source.filter((t) => matchesQuery(`${t.title} ${t.artist}`, query));
   // El orden de exportación es el de la lista (el de la carpeta, si se exporta una)
   const chosen = source.filter((t) => selected.has(t.id));
   const totalSeconds = chosen.reduce((sum, t) => sum + (t.duration ?? 0), 0);
@@ -75,11 +73,12 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   const tooBig = estimated > destination.free;
   const running = progress.state === "running";
 
-  // Cambiar el origen marca todas sus canciones y, si es una carpeta, usa su nombre para el mix
+  // Cambiar el origen marca todas sus canciones y, si es una carpeta, propone su nombre para el mix
+  // (solo si no has escrito uno tú)
   function changeSource(folderId: number | null) {
     setSourceId(folderId);
     setSelected(new Set(listFor(folderId).map((t) => t.id)));
-    setName(folders.find((f) => f.id === folderId)?.name ?? "mixtape");
+    if (!nameEdited) setName(folders.find((f) => f.id === folderId)?.name ?? "mixtape");
   }
 
   function toggle(id: string, on: boolean) {
@@ -142,7 +141,10 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
     <section className="flex flex-col gap-10">
       <input
         value={name}
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => {
+          setName(e.target.value);
+          setNameEdited(e.target.value.trim() !== "");
+        }}
         placeholder="nombre del mix"
         data-own-focus
         className="border-b border-neutral-800 bg-transparent py-3 outline-none placeholder:text-neutral-600 focus:border-neutral-500"
