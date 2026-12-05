@@ -30,6 +30,7 @@ async function LibraryContent() {
         duration: track.duration,
         size,
         loudness: track.loudness.integrated,
+        codec: track.codec,
       };
     }),
   );
