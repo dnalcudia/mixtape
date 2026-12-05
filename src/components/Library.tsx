@@ -19,6 +19,7 @@ import { usePlayer } from "./PlayerProvider";
 import NewFolderRow from "./NewFolderRow";
 import SelectionBar from "./SelectionBar";
 import SortControl from "./SortControl";
+import { matchesQuery, normalize } from "@/lib/search";
 import { parseSort, sortTracks, type Sort } from "@/lib/sortTracks";
 
 export type LibraryTrack = {
@@ -32,10 +33,6 @@ export type LibraryTrack = {
   codec: string; // "opus" o "aac"
 };
 
-// "Ráuw" → "rauw": sin acentos ni mayúsculas, para buscar sin preocuparse por eso.
-function normalize(text: string): string {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-}
 
 function formatDuration(seconds: number | null): string {
   if (seconds == null) return "–";
@@ -129,8 +126,8 @@ export default function Library({ tracks, folders, folderId }: Props) {
 
   // Qué lista se ve: la de la carpeta abierta (en su orden), o en la raíz las sueltas.
   // Al buscar en la raíz se busca en TODA la biblioteca.
-  const q = normalize(query.trim());
-  const matches = (t: LibraryTrack) => normalize(`${t.title} ${t.artist}`).includes(q);
+  const q = query.trim();
+  const matches = (t: LibraryTrack) => matchesQuery(`${t.title} ${t.artist}`, q);
   const base = folder ? folder.trackIds.flatMap((id) => byId.get(id) ?? []) : q ? tracks : loose;
   // Lo que se ve, ya ordenado: "reproducir", "aleatorio" y "todas" usan este mismo orden
   const visible = sortTracks(q ? base.filter(matches) : base, sort);
