@@ -6,6 +6,8 @@ títulos ("Lyric Video", "Official Audio", el artista repetido…) y lo exporta 
 Funciona solo en tu ordenador (`127.0.0.1`): no hay servidor, cuentas ni nube. Hecha con Next.js, React, Tailwind
 y SQLite como proyecto para aprender.
 
+![Una carpeta sonando, con las ondas que siguen la música y el reproductor abajo](docs/screenshots/carpeta.png)
+
 > **Uso personal.** Descarga solo contenido que tengas derecho a guardar. Descargar de YouTube puede ir contra sus
 > condiciones de uso y contra los derechos de autor según tu país. Tú eres responsable de lo que haces con la app.
 
@@ -19,6 +21,14 @@ y SQLite como proyecto para aprender.
   - **iPod**: M4A (AAC) en una carpeta para sincronizar con Finder / Música.
   - Volumen igualado a −14 LUFS para que no haya saltos entre canciones.
 - **Herramientas**: comprueba e instala o actualiza yt-dlp y ffmpeg desde la propia app.
+
+## Capturas
+
+| Descargar | Biblioteca |
+|---|---|
+| ![Búsqueda por texto: resultados de YouTube con título y artista ya limpios](docs/screenshots/descargar.png) | ![Biblioteca: búsqueda, orden por columna y reproducción](docs/screenshots/biblioteca.png) |
+| **Exportar** | **Herramientas** |
+| ![Exportar: origen, formato MP3 o M4A, destino y volumen igualado](docs/screenshots/exportar.png) | ![Herramientas: versiones de yt-dlp y ffmpeg, con instalar y actualizar](docs/screenshots/herramientas.png) |
 
 ## Requisitos
 
