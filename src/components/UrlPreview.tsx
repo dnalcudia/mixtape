@@ -10,14 +10,24 @@ type PreviewRow = Track & { selected: boolean; duplicate: boolean };
 
 // Marca como duplicadas las canciones con el mismo título y artista que una anterior
 // (p. ej. "Lyric Video" y "Video Oficial" de la misma canción) y las deja desmarcadas.
-function toRows(tracks: Track[]): PreviewRow[] {
+// En una búsqueda no se marca ninguna: normalmente solo quieres uno de los resultados.
+function toRows(tracks: Track[], selectAll: boolean): PreviewRow[] {
   const seen = new Set<string>();
   return tracks.map((track) => {
     const key = `${track.title}|${track.artist}`.toLowerCase();
     const duplicate = seen.has(key);
     seen.add(key);
-    return { ...track, selected: !duplicate, duplicate };
+    return { ...track, selected: selectAll && !duplicate, duplicate };
   });
+}
+
+const PLAYLIST_PAGE_SIZE = 25;
+
+// Parte una lista en páginas: { 1: [primeras 25], 2: [siguientes 25], … }
+function toPages(rows: PreviewRow[], size: number): Record<number, PreviewRow[]> {
+  const pages: Record<number, PreviewRow[]> = {};
+  for (let i = 0; i < rows.length; i += size) pages[i / size + 1] = rows.slice(i, i + size);
+  return pages;
 }
 
 type Status =
@@ -38,16 +48,109 @@ function formatDuration(seconds: number | null): string {
 export default function UrlPreview() {
   const [url, setUrl] = useState("");
   const [status, setStatus] = useState<Status>({ state: "idle" });
-  const [rows, setRows] = useState<PreviewRow[]>([]);
+  // Las páginas ya cargadas se guardan por número: al volver a una no se pide de nuevo
+  // y conserva lo que marcaste o editaste. Una canción suelta es siempre la página 1.
+  const [pages, setPages] = useState<Record<number, PreviewRow[]>>({});
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingPage, setLoadingPage] = useState(false);
   const [sending, setSending] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
+
+  const isSearch = status.state === "ready" && status.kind === "search";
+  const isPlaylist = status.state === "ready" && status.kind === "playlist";
+  const pageCount = Object.keys(pages).length;
+  const showPagination = isSearch || pageCount > 1;
+
+  const rows = pages[page] ?? [];
+  const allRows = Object.values(pages).flat();
+  // Lo seleccionado en todas las páginas (sin repetir si un video sale en dos)
+  const selected = [...new Map(allRows.filter((r) => r.selected).map((r) => [r.id, r])).values()];
+  // "todas" mira la página actual en una búsqueda y la lista entera en una playlist
+  const scope = isSearch ? rows : allRows;
+  const allSelected = scope.length > 0 && scope.every((r) => r.selected);
+  const totalDuration = selected.reduce((sum, r) => sum + (r.duration ?? 0), 0);
+
+  // Vuelve al estado inicial: sin resultados y con el campo vacío.
+  function clear() {
+    setPages({});
+    setPage(1);
+    setHasMore(false);
+    setUrl("");
+    setQueueError(null);
+    setStatus({ state: "idle" });
+  }
+
+  // Pide una página al Route Handler (src/app/api/info/route.ts)
+  async function fetchPage(query: string, pageNumber: number): Promise<UrlInfo | ApiError> {
+    const response = await fetch(`/api/info?q=${encodeURIComponent(query)}&page=${pageNumber}`);
+    return response.json();
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); // evita que el formulario recargue la página
+    setStatus({ state: "loading" });
+    setPages({});
+    setPage(1);
+    setQueueError(null);
+
+    const data = await fetchPage(url, 1);
+    if ("error" in data) {
+      setStatus({ state: "error", message: data.error });
+      return;
+    }
+    // Una playlist llega entera: se divide aquí en páginas (los duplicados se buscan en toda la lista).
+    // Una búsqueda llega página a página desde el servidor.
+    const loaded = toRows(data.tracks, data.kind !== "search");
+    setPages(data.kind === "playlist" ? toPages(loaded, PLAYLIST_PAGE_SIZE) : { 1: loaded });
+    setHasMore(data.hasMore ?? false);
+    setStatus({ state: "ready", kind: data.kind, title: data.title });
+  }
+
+  async function goToPage(target: number) {
+    if (status.state !== "ready") return;
+    if (pages[target]) {
+      setPage(target); // ya cargada
+      return;
+    }
+    setLoadingPage(true);
+    const data = await fetchPage(status.title, target);
+    setLoadingPage(false);
+    if ("error" in data) {
+      setHasMore(false); // p. ej. "No hay más resultados."
+      setQueueError(data.error);
+      return;
+    }
+    setPages((current) => ({ ...current, [target]: toRows(data.tracks, false) }));
+    setHasMore(data.hasMore ?? false);
+    setPage(target);
+  }
+
+  // Cambia un campo de una fila de la página actual sin modificar el estado en el sitio.
+  function updateRow(id: string, changes: Partial<PreviewRow>) {
+    setPages((current) => ({
+      ...current,
+      [page]: (current[page] ?? []).map((r) => (r.id === id ? { ...r, ...changes } : r)),
+    }));
+  }
+
+  // En una búsqueda, "todas" marca la página actual; en una playlist, la playlist entera.
+  function selectAll(on: boolean) {
+    setPages((current) => {
+      const next = { ...current };
+      for (const n of isSearch ? [page] : Object.keys(current).map(Number)) {
+        next[n] = (current[n] ?? []).map((r) => ({ ...r, selected: on }));
+      }
+      return next;
+    });
+  }
 
   // Manda las canciones elegidas (con los títulos ya editados) a la cola del servidor.
   // El progreso no se sigue aquí: lo muestra <DownloadQueue />, que escucha al servidor por su cuenta.
   async function handleDownload() {
     setSending(true);
     setQueueError(null);
-    const tracks: Track[] = selected; // el campo extra "selected" lo ignora el servidor
+    const tracks: Track[] = selected; // los campos extra ("selected", "duplicate") los ignora el servidor
     const response = await fetch("/api/queue", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -60,49 +163,20 @@ export default function UrlPreview() {
       setQueueError(data.error);
       return;
     }
-    // Listo: vaciamos la vista previa para la siguiente búsqueda.
-    setRows([]);
-    setUrl("");
-    setStatus({ state: "idle" });
+    clear(); // listo: vaciamos la vista previa para la siguiente búsqueda
   }
-
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); // evita que el formulario recargue la página
-    setStatus({ state: "loading" });
-    setRows([]);
-
-    // Llama a nuestro Route Handler (src/app/api/info/route.ts)
-    const response = await fetch(`/api/info?url=${encodeURIComponent(url)}`);
-    const data: UrlInfo | ApiError = await response.json();
-
-    if ("error" in data) {
-      setStatus({ state: "error", message: data.error });
-      return;
-    }
-    setRows(toRows(data.tracks));
-    setStatus({ state: "ready", kind: data.kind, title: data.title });
-  }
-
-  // Cambia un campo de una fila sin modificar el array original (el estado de React es inmutable).
-  function updateRow(id: string, changes: Partial<PreviewRow>) {
-    setRows((current) => current.map((r) => (r.id === id ? { ...r, ...changes } : r)));
-  }
-
-  const selected = rows.filter((r) => r.selected);
-  const allSelected = rows.length > 0 && selected.length === rows.length;
-  const totalDuration = selected.reduce((sum, r) => sum + (r.duration ?? 0), 0);
 
   return (
     <section className="flex flex-col gap-10">
       <form onSubmit={handleSubmit} className="flex items-center gap-4 border-b border-neutral-800 focus-within:border-neutral-500">
         <input
-          type="url"
+          type="text"
           required
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="enlace de youtube"
+          placeholder="enlace de youtube o búsqueda"
           className="flex-1 bg-transparent py-3 outline-none placeholder:text-neutral-600"
-          aria-label="Enlace de YouTube"
+          aria-label="Enlace de YouTube o búsqueda"
         />
         <button
           type="submit"
@@ -113,16 +187,28 @@ export default function UrlPreview() {
         </button>
       </form>
 
-      {status.state === "error" && <p className="text-red-400">{status.message}</p>}
+      {status.state === "error" && (
+        <p className="flex justify-between gap-4 text-red-400">
+          {status.message}
+          <button onClick={clear} className="text-neutral-600 hover:text-neutral-300">
+            quitar
+          </button>
+        </p>
+      )}
 
       {status.state === "ready" && (
         <div className="flex flex-col gap-4">
           <div className="flex items-baseline justify-between gap-4 text-neutral-500">
             <span className="truncate">
-              {status.kind === "playlist" ? status.title : "canción"}
+              {status.kind === "playlist" ? status.title : isSearch ? `«${status.title}»` : "canción"}
             </span>
-            <span className="shrink-0 tabular-nums">
-              {selected.length}/{rows.length} · {formatDuration(totalDuration)}
+            <span className="flex shrink-0 gap-4 tabular-nums">
+              <span>
+                {selected.length} {selected.length === 1 ? "elegida" : "elegidas"} · {formatDuration(totalDuration)}
+              </span>
+              <button onClick={clear} className="text-neutral-600 hover:text-neutral-300">
+                quitar
+              </button>
             </span>
           </div>
 
@@ -131,14 +217,14 @@ export default function UrlPreview() {
               <input
                 type="checkbox"
                 checked={allSelected}
-                onChange={(e) => setRows(rows.map((r) => ({ ...r, selected: e.target.checked })))}
+                onChange={(e) => selectAll(e.target.checked)}
                 className="accent-neutral-200"
               />
-              todas
+              {isSearch ? "todas en esta página" : "todas"}
             </label>
           )}
 
-          <ul className="flex flex-col">
+          <ul className={`flex flex-col ${loadingPage ? "opacity-40" : ""}`}>
             {rows.map((row) => (
               <li
                 key={row.id}
@@ -172,15 +258,39 @@ export default function UrlPreview() {
             ))}
           </ul>
 
-          <div className="flex items-center justify-end gap-4 border-t border-neutral-900 pt-4">
-            {queueError && <p className="text-red-400">{queueError}</p>}
-            <button
-              onClick={handleDownload}
-              disabled={selected.length === 0 || sending}
-              className="text-neutral-200 hover:text-white disabled:text-neutral-600"
-            >
-              {sending ? "enviando…" : `descargar ${selected.length} →`}
-            </button>
+          <div className="flex items-center justify-between gap-4 border-t border-neutral-900 pt-4">
+            {/* Paginación (solo búsquedas) */}
+            {showPagination ? (
+              <span className="flex gap-4 tabular-nums text-neutral-500">
+                <button
+                  onClick={() => goToPage(page - 1)}
+                  disabled={page === 1 || loadingPage}
+                  className="hover:text-neutral-300 disabled:text-neutral-800"
+                >
+                  ←
+                </button>
+                <span>{loadingPage ? "…" : isPlaylist ? `página ${page} de ${pageCount}` : `página ${page}`}</span>
+                <button
+                  onClick={() => goToPage(page + 1)}
+                  disabled={(!hasMore && !pages[page + 1]) || loadingPage}
+                  className="hover:text-neutral-300 disabled:text-neutral-800"
+                >
+                  →
+                </button>
+              </span>
+            ) : (
+              <span />
+            )}
+            <span className="flex items-center gap-4">
+              {queueError && <span className="text-red-400">{queueError}</span>}
+              <button
+                onClick={handleDownload}
+                disabled={selected.length === 0 || sending}
+                className="text-neutral-200 hover:text-white disabled:text-neutral-600"
+              >
+                {sending ? "enviando…" : `descargar ${selected.length} →`}
+              </button>
+            </span>
           </div>
         </div>
       )}

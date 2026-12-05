@@ -1,17 +1,20 @@
-// Route Handler: responde a GET /api/info?url=...
+// Route Handler: responde a GET /api/info?q=...&page=2 (un enlace de YouTube o un texto para buscar)
 // Es el "backend" de la vista previa: el navegador lo llama con fetch y recibe JSON.
-import { fetchInfo, YoutubeError } from "@/lib/youtube";
+import { fetchInfo, MAX_SEARCH_PAGES, YoutubeError } from "@/lib/youtube";
 import type { ApiError, UrlInfo } from "@/lib/types";
 
 export async function GET(request: Request) {
-  const url = new URL(request.url).searchParams.get("url");
+  const params = new URL(request.url).searchParams;
+  const q = params.get("q");
+  // Página de resultados (solo búsquedas): entero entre 1 y MAX_SEARCH_PAGES
+  const page = Math.min(Math.max(Math.trunc(Number(params.get("page"))) || 1, 1), MAX_SEARCH_PAGES);
 
-  if (!url) {
-    return Response.json({ error: "Falta el parámetro url." } satisfies ApiError, { status: 400 });
+  if (!q) {
+    return Response.json({ error: "Falta el parámetro q." } satisfies ApiError, { status: 400 });
   }
 
   try {
-    const info = await fetchInfo(url);
+    const info = await fetchInfo(q, page);
     return Response.json(info satisfies UrlInfo);
   } catch (err) {
     if (err instanceof YoutubeError) {
