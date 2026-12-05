@@ -20,9 +20,8 @@ Uso personal: sin servidor público, sin cuentas de usuario.
 Extremadamente minimalista y siempre en modo oscuro: fondo casi negro, una sola fuente (Geist), texto pequeño,
 separadores de 1 px y color solo para estados (errores). Sin tarjetas, degradados, sombras ni titulares grandes.
 
-Excepción desde la fase 9: **un solo elemento protagonista en 3D**, el CD del reproductor, y unas ondas de fondo
-mientras suena la música. El resto de la interfaz sigue igual de sobria. Referencia: CDs flotando con la portada
-impresa y una sombra de color suave (pero sobre fondo oscuro).
+Excepción desde la fase 9: **ondas de fondo** mientras suena la música, generadas a partir del audio real.
+Sutiles y detrás del contenido; el resto de la interfaz sigue igual de sobria.
 
 ## Stack
 | Pieza | Tecnología |
@@ -99,11 +98,12 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 8. **Reproductor global** ✓: el reproductor sigue sonando y visible en toda la app (descargar, biblioteca, exportar).
    El estado vive en un proveedor de React (Context) dentro del layout, que no se desmonta al navegar.
    Botón flotante para subir / bajar rápido cuando la página es larga.
-9. **Rediseño 3D** (React Three Fiber), siempre en oscuro:
-   - El reproductor es un **CD 3D** que gira mientras suena y se detiene en pausa.
-   - Cara del CD: **degradado generado a partir del título** (cada canción, siempre el mismo; no se guarda imagen).
-   - **Ondas de fondo** en toda la página mientras suena, a partir del audio real (Web Audio API, `AnalyserNode`).
-     Sutiles, detrás del contenido; desaparecen en pausa. Respetan `prefers-reduced-motion`.
+9. **Ondas de fondo** ✓ que siguen la canción (Web Audio API + canvas). Se descartó el CD 3D.
+   - Tres cintas de líneas finas: graves, medios y agudos. La amplitud de cada una sale de su banda de frecuencias
+     y se mueven más rápido cuando la canción es más intensa.
+   - Los golpes del bombo se detectan (subida brusca de graves) y dan un pulso de brillo.
+   - Color: un tono distinto por canción, calculado a partir del título; cambia suavemente al pasar de canción.
+   - Aparecen al reproducir y se desvanecen en pausa. Con `prefers-reduced-motion` no se muestran.
 10. **Portadas con IA** al exportar (Flux schnell vía `mflux`, en local, M2 / 24 GB):
    - Se eligen 3 canciones al azar de lo que se exporta (si hay menos de 3, una) y se genera una opción por
      canción: **3 opciones** para escoger. Prompt = plantilla + título de la canción (nunca nombres de artistas).
