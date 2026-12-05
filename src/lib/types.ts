@@ -8,6 +8,7 @@ export type Track = {
   originalTitle: string; // título tal cual viene de YouTube
   artist: string;
   duration: number | null; // en segundos
+  source?: "youtube-music"; // canción de YouTube Music (audio oficial del disco), no un vídeo
 };
 
 export type UrlInfo = {

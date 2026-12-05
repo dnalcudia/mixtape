@@ -2,7 +2,7 @@
 // "use client" convierte este archivo en un Client Component: se envía al navegador
 // y puede usar estado (useState) y eventos (onSubmit, onChange). No puede usar Node.
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { ApiError, Track, UrlInfo } from "@/lib/types";
 import { ErrorDetail } from "./DownloadQueue";
 
@@ -230,50 +230,70 @@ export default function UrlPreview() {
           )}
 
           <ul className={`flex flex-col ${loadingPage ? "opacity-40" : ""}`}>
-            {rows.map((row) => (
-              <li
-                key={row.id}
-                className={`flex items-center gap-3 border-t border-neutral-900 py-2.5 ${row.selected ? "" : "opacity-40"}`}
-              >
-                <input
-                  type="checkbox"
-                  checked={row.selected}
-                  onChange={(e) => updateRow(row.id, { selected: e.target.checked })}
-                  aria-label={`Seleccionar ${row.title}`}
-                />
-                <div className="flex min-w-0 flex-1 flex-col">
+            {rows.map((row, index) => (
+              <Fragment key={row.id}>
+                {/* Tras el audio oficial de YouTube Music, un rótulo separa los vídeos */}
+                {index > 0 && !row.source && rows[index - 1].source && (
+                  <li aria-hidden className="pb-1 pt-5 text-xs text-neutral-600">
+                    vídeos
+                  </li>
+                )}
+                <li
+                  className={`flex items-center gap-3 border-t border-neutral-900 py-2.5 ${row.selected ? "" : "opacity-40"}`}
+                >
                   <input
-                    value={row.title}
-                    onChange={(e) => updateRow(row.id, { title: e.target.value })}
-                    title={`YouTube: ${row.originalTitle}`} // título original al pasar el ratón
-                    className="truncate bg-transparent text-neutral-100 outline-none"
-                    aria-label="Título"
+                    type="checkbox"
+                    checked={row.selected}
+                    onChange={(e) => updateRow(row.id, { selected: e.target.checked })}
+                    aria-label={`Seleccionar ${row.title}`}
                   />
-                  <input
-                    value={row.artist}
-                    onChange={(e) => updateRow(row.id, { artist: e.target.value })}
-                    className="truncate bg-transparent text-neutral-500 outline-none"
-                    aria-label="Artista"
-                  />
-                </div>
-                {row.duplicate && <span className="text-xs text-neutral-500">duplicada</span>}
-                {/* Al buscar por nombre: abrir el vídeo en YouTube para escucharlo antes de decidir.
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <input
+                      value={row.title}
+                      onChange={(e) => updateRow(row.id, { title: e.target.value })}
+                      title={`YouTube: ${row.originalTitle}`} // título original al pasar el ratón
+                      className="truncate bg-transparent text-neutral-100 outline-none"
+                      aria-label="Título"
+                    />
+                    <input
+                      value={row.artist}
+                      onChange={(e) => updateRow(row.id, { artist: e.target.value })}
+                      className="truncate bg-transparent text-neutral-500 outline-none"
+                      aria-label="Artista"
+                    />
+                  </div>
+                  {row.duplicate && <span className="text-xs text-neutral-500">duplicada</span>}
+                  {/* La primera canción de YouTube Music es la opción recomendada: el audio del disco, sin videoclip */}
+                  {row.source && index === 0 && (
+                    <span
+                      className="text-xs text-neutral-100"
+                      title="Audio oficial del disco, sin escenas del videoclip"
+                    >
+                      recomendada
+                    </span>
+                  )}
+                  {/* Al buscar por nombre: abrir el vídeo en YouTube para escucharlo antes de decidir.
                     target="_blank" abre otra pestaña; rel="noopener noreferrer" impide que esa pestaña
                     controle la app y que YouTube sepa desde dónde llegaste. */}
-                {isSearch && (
-                  <a
-                    href={`https://www.youtube.com/watch?v=${encodeURIComponent(row.id)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-neutral-600 transition-colors hover:text-neutral-200"
-                    title={`Abrir en YouTube: ${row.originalTitle}`}
-                    aria-label={`Abrir «${row.title}» en YouTube`}
-                  >
-                    youtube ↗
-                  </a>
-                )}
-                <span className="tabular-nums text-neutral-500">{formatDuration(row.duration)}</span>
-              </li>
+                  {isSearch && (
+                    <a
+                      href={
+                        row.source
+                          ? `https://music.youtube.com/watch?v=${encodeURIComponent(row.id)}`
+                          : `https://www.youtube.com/watch?v=${encodeURIComponent(row.id)}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`transition-colors hover:text-neutral-200 ${row.source ? "text-neutral-400" : "text-neutral-600"}`}
+                      title={`Abrir en ${row.source ? "YouTube Music" : "YouTube"}: ${row.originalTitle}`}
+                      aria-label={`Abrir «${row.title}» en ${row.source ? "YouTube Music" : "YouTube"}`}
+                    >
+                      {row.source ? "youtube music ↗" : "youtube ↗"}
+                    </a>
+                  )}
+                  <span className="tabular-nums text-neutral-500">{formatDuration(row.duration)}</span>
+                </li>
+              </Fragment>
             ))}
           </ul>
 

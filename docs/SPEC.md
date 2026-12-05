@@ -61,7 +61,8 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 - Resultados paginados de 10 en 10 (hasta 10 páginas): `ytsearchN:` + `--playlist-items`. Las páginas cargadas se recuerdan y lo elegido se conserva entre páginas.
 - Las playlists llegan enteras y se dividen en páginas de 25 en el navegador ("página 2 de 12"). En una playlist, "todas" marca la lista entera; en una búsqueda, solo la página actual.
 - "quitar" borra los resultados y el campo.
-- Se descartó la búsqueda de YouTube Music: títulos más limpios, pero ~20 s y mezcla compositores con artistas.
+- Junto a los vídeos se busca también en **YouTube Music** (fase 13): sus canciones son el audio del disco,
+  sin escenas del videoclip. (En la fase 7 se descartó porque yt-dlp tardaba ~20 s; ver fase 13.)
 
 ## Descarga y volumen
 - Se descarga el mejor audio de YouTube **sin convertir** (normalmente Opus ~160 kbps) en `data/audio/<id>.<ext>`.
@@ -137,3 +138,23 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Sin duración conocida: siempre al final. Se recuerda en localStorage; no cambia nada guardado.
    - Reproducir, aleatorio y "todas" usan el orden que se ve.
    - (La portada con degradado queda descartada por ahora.)
+13. **Audio oficial de YouTube Music primero** en las búsquedas por texto:
+   - Además de la búsqueda de vídeos (yt-dlp), la página 1 pide a YouTube Music sus **canciones**, en paralelo.
+     Se usa la misma API interna que usa yt-dlp (`music.youtube.com/youtubei/v1/search`, filtro "Canciones"):
+     ~0.6 s y trae título, artistas, álbum y duración. yt-dlp también llega a esa lista, pero sin artista ni duración.
+   - Solo se muestran las canciones **que encajan con lo buscado**: todas las palabras de la búsqueda aparecen en el
+     título o en los artistas (sin acentos ni mayúsculas). Se descartan karaoke, instrumental, cover, 8D, slowed,
+     sped up y nightcore, salvo que la búsqueda pida alguna de esas versiones. Máximo 5.
+     - Buscar una canción ("bad bunny tití me preguntó"): sale su versión de YouTube Music la primera.
+     - Buscar un artista ("bad bunny"): salen hasta 5 canciones suyas de YouTube Music antes que los videoclips.
+   - Van arriba del todo, antes de los vídeos. La primera lleva **"recomendada"** y todas **"youtube music"**, para que
+     se sepa que son el audio oficial. El enlace ↗ abre `music.youtube.com`.
+   - Las páginas siguientes son solo vídeos, como antes.
+   - Se descargan igual que cualquier vídeo (mismo id de YouTube). El título se limpia con las mismas reglas.
+   - Si YouTube Music no responde en 5 s o cambia su formato, se muestran solo los vídeos, sin ningún error:
+     es una mejora, no una dependencia.
+14. **Letras sincronizadas** (siguiente rama, se detalla al empezarla):
+   - Fuente: LRCLIB (gratis, sin cuenta), buscando por artista, título y duración. Se guardan en la base de datos.
+   - Se buscan al descargar y, para las canciones que ya están, con un botón.
+   - El reproductor muestra la línea que suena, siguiendo la canción.
+   - Al exportar se guardan en el archivo (etiqueta de letra), para que el iPod pueda mostrarlas.

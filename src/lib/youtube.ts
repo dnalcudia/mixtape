@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { cleanTrack } from "./cleanTitle";
 import type { Track, UrlInfo } from "./types";
 import { friendlyToolError } from "./friendlyError";
+import { searchMusicSongs } from "./youtubeMusic";
 
 const execFileAsync = promisify(execFile);
 
@@ -124,7 +125,7 @@ async function fetchUrlInfo(text: string): Promise<UrlInfo> {
   return { kind: "track", title: track.title, tracks: [track] };
 }
 
-// Búsqueda en YouTube. "ytsearch20:texto" es una "playlist" virtual de yt-dlp con los 20 primeros resultados;
+// Búsqueda en YouTube (y, en la página 1, también en YouTube Music). "ytsearch20:texto" es una "playlist" virtual de yt-dlp con los 20 primeros resultados;
 // --playlist-items 11:20 se queda con la página 2.
 async function searchTracks(query: string, page: number): Promise<UrlInfo> {
   if (query.length < 2) throw new YoutubeError("Escribe al menos 2 letras.");
@@ -132,13 +133,20 @@ async function searchTracks(query: string, page: number): Promise<UrlInfo> {
 
   const first = (page - 1) * PAGE_SIZE + 1;
   const last = page * PAGE_SIZE;
-  const data = await runYtDlp(
-    ["--flat-playlist", "--playlist-items", `${first}:${last}`, `ytsearch${last}:${clean}`],
-    "Sin resultados.",
-  );
+  // Página 1: vídeos y canciones de YouTube Music a la vez (Promise.all espera a las dos; no van una tras otra)
+  const [data, music] = await Promise.all([
+    runYtDlp(
+      ["--flat-playlist", "--playlist-items", `${first}:${last}`, `ytsearch${last}:${clean}`],
+      "Sin resultados.",
+    ),
+    page === 1 ? searchMusicSongs(clean) : Promise.resolve([]),
+  ]);
   const found = data.entries?.length ?? 0;
   // Sin duración suelen ser directos o canales: no sirven como canción
-  const tracks = playlistTracks(data).filter((t) => t.duration);
+  const videos = playlistTracks(data).filter((t) => t.duration);
+  // El audio oficial va primero; si el mismo id ya salió entre los vídeos, no se repite
+  const musicIds = new Set(music.map((t) => t.id));
+  const tracks = [...music, ...videos.filter((t) => !musicIds.has(t.id))];
   if (tracks.length === 0) throw new YoutubeError(page > 1 ? "No hay más resultados." : "Sin resultados.");
   return { kind: "search", title: clean, tracks, page, hasMore: found === PAGE_SIZE && page < MAX_SEARCH_PAGES };
 }
