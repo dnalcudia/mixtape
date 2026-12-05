@@ -155,6 +155,9 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      movimiento"). Al descargar, los resultados **se quedan**: se desmarcan y
      cada canción enviada muestra su estado en su fila (en cola · 45 % con la línea de progreso · lista · error);
      mientras quede algo en la cola no se puede elegir ni enviar nada más (el botón dice "descargando · quedan N").
+   - Exportar, igual de mínimo: "exportar N · ~tamaño →" arriba, en la línea del nombre del mix (solo si hay canciones
+     elegidas). El espacio libre ya sale en el destino; solo se avisa en rojo si no cabe. Progreso, "listo" y errores
+     aparecen justo debajo.
    - El botón flotante para subir / bajar aparece en cualquier pantalla en cuanto queda más de media pantalla fuera
      de la vista.
    - Si no hay ninguna que encaje, se buscan **vídeos de YouTube** (paginados como antes), con la nota
