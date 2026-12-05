@@ -115,7 +115,7 @@ async function fetchUrlInfo(text: string): Promise<UrlInfo> {
   );
 
   if (data._type === "playlist") {
-    return { kind: "playlist", title: data.title, tracks: playlistTracks(data) };
+    return { kind: "playlist", title: data.title, playlistId: data.id, tracks: playlistTracks(data) };
   }
   const track = toTrack(data);
   return { kind: "track", title: track.title, tracks: [track] };

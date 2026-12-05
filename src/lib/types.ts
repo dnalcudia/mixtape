@@ -13,6 +13,7 @@ export type Track = {
 export type UrlInfo = {
   kind: "track" | "playlist" | "search";
   title: string; // título de la playlist o de la canción, o el texto buscado
+  playlistId?: string; // solo en playlists: su id de YouTube (para la carpeta de la biblioteca)
   tracks: Track[];
   page?: number; // solo en búsquedas
   hasMore?: boolean; // ¿hay otra página de resultados?

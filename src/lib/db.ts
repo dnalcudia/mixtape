@@ -22,6 +22,7 @@ const globalForDb = globalThis as unknown as { mixtapeDb?: Database.Database };
 function open(): Database.Database {
   const db = new Database(DB_PATH);
   db.pragma("journal_mode = WAL"); // lecturas y escrituras simultáneas sin bloquearse
+  db.pragma("foreign_keys = ON"); // SQLite no comprueba las claves foráneas si no se activa
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS tracks (
@@ -34,7 +35,24 @@ function open(): Database.Database {
       codec           TEXT NOT NULL,      -- opus / aac
       loudness        TEXT NOT NULL,      -- mediciones de ffmpeg (JSON)
       created_at      TEXT NOT NULL DEFAULT (datetime('now'))
-    )
+    );
+
+    -- Carpetas (playlists). source_id = id de la playlist de YouTube si vino de una descarga.
+    CREATE TABLE IF NOT EXISTS playlists (
+      id          INTEGER PRIMARY KEY,
+      name        TEXT NOT NULL,
+      source_id   TEXT UNIQUE,
+      created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- Qué canciones hay en cada carpeta (relación "muchos a muchos": una canción puede estar en varias).
+    -- ON DELETE CASCADE: al borrar una carpeta o una canción, sus filas aquí se borran solas.
+    CREATE TABLE IF NOT EXISTS playlist_tracks (
+      playlist_id  INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+      track_id     TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+      position     INTEGER NOT NULL,
+      PRIMARY KEY (playlist_id, track_id)
+    );
   `);
   return db;
 }
@@ -47,8 +65,14 @@ export function hasTrack(id: string): boolean {
 
 export function saveTrack(track: Omit<StoredTrack, "createdAt">): void {
   db.prepare(
-    `INSERT OR REPLACE INTO tracks (id, title, artist, original_title, duration, file_path, codec, loudness)
-     VALUES (@id, @title, @artist, @originalTitle, @duration, @filePath, @codec, @loudness)`,
+    // "Upsert": si ya existe, se actualiza. (INSERT OR REPLACE borraría la fila y, con el borrado
+    // en cascada, la canción desaparecería de todas sus carpetas.)
+    `INSERT INTO tracks (id, title, artist, original_title, duration, file_path, codec, loudness)
+     VALUES (@id, @title, @artist, @originalTitle, @duration, @filePath, @codec, @loudness)
+     ON CONFLICT(id) DO UPDATE SET
+       title = excluded.title, artist = excluded.artist, original_title = excluded.original_title,
+       duration = excluded.duration, file_path = excluded.file_path, codec = excluded.codec,
+       loudness = excluded.loudness`,
   ).run({ ...track, loudness: JSON.stringify(track.loudness) });
 }
 
@@ -97,3 +121,76 @@ export function updateTrackInfo(id: string, title: string, artist: string): void
 export function deleteTrackRow(id: string): void {
   db.prepare("DELETE FROM tracks WHERE id = ?").run(id);
 }
+
+// ── Carpetas ──────────────────────────────────────────────────────────────
+
+export type StoredPlaylist = {
+  id: number;
+  name: string;
+  sourceId: string | null; // id de la playlist de YouTube
+  trackIds: string[]; // en orden
+};
+
+// Todas las carpetas, por nombre, con los ids de sus canciones.
+export function listPlaylists(): StoredPlaylist[] {
+  const playlists = db.prepare("SELECT id, name, source_id FROM playlists ORDER BY name COLLATE NOCASE").all() as {
+    id: number;
+    name: string;
+    source_id: string | null;
+  }[];
+  const links = db
+    .prepare("SELECT playlist_id, track_id FROM playlist_tracks ORDER BY position, rowid")
+    .all() as { playlist_id: number; track_id: string }[];
+  return playlists.map((p) => ({
+    id: p.id,
+    name: p.name,
+    sourceId: p.source_id,
+    trackIds: links.filter((l) => l.playlist_id === p.id).map((l) => l.track_id),
+  }));
+}
+
+export function playlistExists(id: number): boolean {
+  return db.prepare("SELECT 1 FROM playlists WHERE id = ?").get(id) !== undefined;
+}
+
+export function createPlaylist(name: string): number {
+  return Number(db.prepare("INSERT INTO playlists (name) VALUES (?)").run(name).lastInsertRowid);
+}
+
+// Carpeta de una playlist de YouTube: la misma si ya se descargó antes (aunque la hayas renombrado).
+export function ensureSourcePlaylist(sourceId: string, name: string): number {
+  const row = db.prepare("SELECT id FROM playlists WHERE source_id = ?").get(sourceId) as { id: number } | undefined;
+  if (row) return row.id;
+  return Number(db.prepare("INSERT INTO playlists (name, source_id) VALUES (?, ?)").run(name, sourceId).lastInsertRowid);
+}
+
+export function renamePlaylistRow(id: number, name: string): void {
+  db.prepare("UPDATE playlists SET name = ? WHERE id = ?").run(name, id);
+}
+
+export function deletePlaylistRow(id: number): void {
+  db.prepare("DELETE FROM playlists WHERE id = ?").run(id); // las canciones no se tocan
+}
+
+// Siguiente posición libre al final de una carpeta
+export function nextPosition(playlistId: number): number {
+  const row = db.prepare("SELECT MAX(position) AS max FROM playlist_tracks WHERE playlist_id = ?").get(playlistId) as {
+    max: number | null;
+  };
+  return (row.max ?? -1) + 1;
+}
+
+// Añade canciones al final (las que ya estaban se quedan donde estaban).
+// Una transacción: o entran todas o ninguna, y es mucho más rápido que una a una.
+export const addTracksToPlaylist = db.transaction((playlistId: number, trackIds: string[], start?: number) => {
+  let position = start ?? nextPosition(playlistId);
+  const insert = db.prepare(
+    "INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position) SELECT ?, id, ? FROM tracks WHERE id = ?",
+  );
+  for (const id of trackIds) insert.run(playlistId, position++, id);
+});
+
+export const removeTracksFromPlaylist = db.transaction((playlistId: number, trackIds: string[]) => {
+  const remove = db.prepare("DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?");
+  for (const id of trackIds) remove.run(playlistId, id);
+});

@@ -13,7 +13,8 @@ Uso personal: sin servidor público, sin cuentas de usuario.
 
 ## Fuera de alcance (por ahora)
 - Servidor en la nube, Vercel o usuarios.
-- Guardar portadas en la biblioteca: las portadas IA solo se incrustan en lo exportado (fase 10).
+- Guardar portadas en la biblioteca: la portada (degradado) solo se incrusta en lo exportado (fase 12).
+- Portadas con IA: descartadas.
 - Tarjeta de regalo, empaquetar como app de escritorio.
 
 ## Diseño
@@ -104,12 +105,32 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Los golpes del bombo se detectan (subida brusca de graves) y dan un pulso de brillo.
    - Color: un tono distinto por canción, calculado a partir del título; cambia suavemente al pasar de canción.
    - Aparecen al reproducir y se desvanecen en pausa. Con `prefers-reduced-motion` no se muestran.
-10. **Portadas con IA** al exportar (Flux schnell vía `mflux`, en local, M2 / 24 GB):
-   - Se eligen 3 canciones al azar de lo que se exporta (si hay menos de 3, una) y se genera una opción por
-     canción: **3 opciones** para escoger. Prompt = plantilla + título de la canción (nunca nombres de artistas).
-   - La portada elegida se incrusta en **todas** las canciones exportadas (MP3: APIC; M4A: covr) y como
-     `cover.jpg` en la carpeta. No se guarda en la biblioteca.
-
-Convenciones: código en inglés; interfaz, comentarios y documentación en español (ver `CLAUDE.md`).
-
-Flujo de trabajo: una rama por fase → prueba en local → merge a `main` solo con aprobación.
+10. **Carpetas (playlists) en la biblioteca** ✓:
+   - Una canción puede estar en **varias carpetas** (como las playlists de Spotify). Borrar una carpeta no borra canciones.
+   - Al descargar desde una playlist de YouTube, sus canciones van a una carpeta con su nombre (creada o reutilizada
+     según el id de la playlist). También las que ya estaban en la biblioteca.
+   - La biblioteca muestra primero las carpetas y debajo las **canciones sueltas** (las que no están en ninguna).
+     Buscar busca en todas las canciones. Cada carpeta tiene su URL (`/library?carpeta=3`), así funciona "atrás".
+   - Elegir varias canciones → "añadir a" otra carpeta (o a una nueva) / "quitar de esta carpeta". Casilla "todas" para elegir todo lo visible (guion si solo hay algunas).
+   - Lo elegido se gestiona en una barra flotante abajo (sube con animación): "añadir a…" abre un menú propio con las
+     carpetas y "carpeta nueva" (se escribe ahí mismo); "quitar de aquí" dentro de una carpeta; × o Esc sueltan la selección.
+   - Casillas propias en toda la app (redondeadas, blancas con ✓ al marcarse).
+   - Carpeta nueva: "+ nueva" abre una fila con un campo dentro de la lista (Enter crea, Esc cancela). Sin alert/prompt/confirm:
+     borrar carpeta y borrar canción se confirman dentro de la página.
+   - Animaciones entre pantallas (View Transitions de React): las pestañas se deslizan hacia su lado, entrar en una
+     carpeta desliza hacia delante y el nombre viaja de la fila al título; la navegación de arriba no se mueve.
+   - "canciones sueltas" se pliega y despliega con animación (solo se anima la parte visible); se recuerda en `localStorage`.
+   - Dentro de una carpeta: renombrar, borrar, reproducir y aleatorio.
+   - Exportar: elegir "desde" toda la biblioteca o una carpeta; el nombre del mixtape se rellena con el de la carpeta.
+   - Datos: `playlists (id, name, source_id, created_at)` y `playlist_tracks (playlist_id, track_id, position)`,
+     con borrado en cascada.
+11. **Fundido entre canciones** (solo en la app; lo exportado no cambia):
+   - Al acercarse el final, la siguiente empieza a sonar mientras la actual baja de volumen.
+   - Dos `<audio>` alternándose, cada uno con su ganancia en Web Audio; las ondas escuchan la mezcla.
+   - Duración ajustable en el reproductor: sin fundido / 3 / 6 / 10 s (6 por defecto), guardada en `localStorage`.
+   - Saltar a mano (siguiente, anterior, elegir otra) también funde, pero más rápido (1 s).
+12. **Portada con degradado** al exportar:
+   - Se muestra un degradado al azar, con los colores de una canción al azar del mixtape; "otro" saca uno nuevo.
+   - El elegido se incrusta como portada en **todas** las canciones exportadas (MP3 y M4A) y como `cover.jpg`.
+   - Se dibuja en el navegador (canvas) y el servidor lo vuelve a codificar con ffmpeg a JPEG 600×600
+     (así nunca se guarda tal cual algo que llega de fuera).

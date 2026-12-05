@@ -1,10 +1,22 @@
 "use client";
-// Lista de la biblioteca: búsqueda instantánea, edición en línea, borrado y reproducción.
+// Biblioteca: carpetas, canciones sueltas, búsqueda instantánea, edición en línea, borrado y reproducción.
 // Recibe las canciones ya leídas por el servidor; la búsqueda filtra aquí, en el navegador.
 
-import { useState, useTransition } from "react";
-import { deleteTrack, updateTrack } from "@/app/library/actions";
+import { useRef, useState, useSyncExternalStore, useTransition, ViewTransition } from "react";
+import { flushSync } from "react-dom";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  addToPlaylist,
+  deletePlaylist,
+  deleteTrack,
+  newPlaylist,
+  removeFromPlaylist,
+  renamePlaylist,
+  updateTrack,
+} from "@/app/library/actions";
 import { usePlayer } from "./PlayerProvider";
+import SelectionBar from "./SelectionBar";
 
 export type LibraryTrack = {
   id: string;
@@ -39,15 +51,60 @@ function formatSize(bytes: number, decimals = 0): string {
   return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${(bytes / 1e6).toFixed(decimals)} MB`;
 }
 
-export default function Library({ tracks }: { tracks: LibraryTrack[] }) {
+// ¿"canciones sueltas" plegada? Se guarda en localStorage para que se recuerde entre visitas.
+// useSyncExternalStore lee un dato de fuera de React (aquí, localStorage) sin desajustes entre
+// lo que pinta el servidor (que no tiene localStorage: siempre desplegada) y el navegador.
+const LOOSE_KEY = "mixtape:loose-collapsed";
+const looseListeners = new Set<() => void>();
+function subscribeLoose(listener: () => void) {
+  looseListeners.add(listener);
+  return () => looseListeners.delete(listener);
+}
+function setLooseCollapsed(collapsed: boolean) {
+  localStorage.setItem(LOOSE_KEY, collapsed ? "1" : "0");
+  looseListeners.forEach((listener) => listener());
+}
+
+export type LibraryFolder = {
+  id: number;
+  name: string;
+  trackIds: string[]; // en orden
+};
+
+type Props = {
+  tracks: LibraryTrack[];
+  folders: LibraryFolder[];
+  folderId: number | null; // carpeta abierta (de ?carpeta=…), o null en la raíz
+};
+
+export default function Library({ tracks, folders, folderId }: Props) {
   const [query, setQuery] = useState("");
-
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [pending, startTransition] = useTransition();
+  const router = useRouter();
   const player = usePlayer();
+  const looseRef = useRef<HTMLDivElement>(null);
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const looseCollapsed = useSyncExternalStore(
+    subscribeLoose,
+    () => localStorage.getItem(LOOSE_KEY) === "1", // en el navegador
+    () => false, // en el servidor
+  );
 
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  const folder = folderId === null ? null : (folders.find((f) => f.id === folderId) ?? null);
+  // Canciones que no están en ninguna carpeta
+  const inSomeFolder = new Set(folders.flatMap((f) => f.trackIds));
+  const loose = tracks.filter((t) => !inSomeFolder.has(t.id));
+
+  // Qué lista se ve: la de la carpeta abierta (en su orden), o en la raíz las sueltas.
+  // Al buscar en la raíz se busca en TODA la biblioteca.
   const q = normalize(query.trim());
-  const visible = q
-    ? tracks.filter((t) => normalize(`${t.title} ${t.artist}`).includes(q))
-    : tracks;
+  const matches = (t: LibraryTrack) => normalize(`${t.title} ${t.artist}`).includes(q);
+  const base = folder ? folder.trackIds.flatMap((id) => byId.get(id) ?? []) : q ? tracks : loose;
+  const visible = q ? base.filter(matches) : base;
+  const showFolders = !folder && !q;
 
   // Canciones con el mismo título y artista que otra (para poder limpiar duplicados)
   const counts = new Map<string, number>();
@@ -59,6 +116,65 @@ export default function Library({ tracks }: { tracks: LibraryTrack[] }) {
 
   const totalDuration = visible.reduce((sum, t) => sum + (t.duration ?? 0), 0);
   const totalSize = visible.reduce((sum, t) => sum + t.size, 0);
+  const selected = visible.filter((t) => selectedIds.has(t.id)).map((t) => t.id);
+  const allSelected = visible.length > 0 && selected.length === visible.length;
+  // Solo la lista de sueltas (en la raíz, sin buscar) se puede plegar
+  const collapsed = showFolders && looseCollapsed;
+
+  // Plegar / desplegar "canciones sueltas" con animación.
+  // La lista puede medir miles de píxeles, pero solo se ve lo que cabe en pantalla: si se animara el alto
+  // entero, la parte visible desaparecería en un instante. Por eso se anima solo desde (o hasta) el alto visible.
+  // element.animate() es la Web Animations API: animaciones de CSS lanzadas desde JavaScript.
+  function toggleLoose() {
+    const el = looseRef.current;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!el || reduceMotion) {
+      setLooseCollapsed(!looseCollapsed);
+      return;
+    }
+    el.getAnimations().forEach((a) => a.cancel()); // por si se pulsa a mitad de una animación
+    const visibleHeight = () =>
+      Math.max(0, Math.min(el.scrollHeight, window.innerHeight - el.getBoundingClientRect().top));
+    const timing = { duration: 380, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }; // rápida al principio, suave al final
+
+    if (!looseCollapsed) {
+      const from = visibleHeight();
+      const animation = el.animate(
+        [
+          { height: `${from}px`, opacity: 1, overflow: "clip" },
+          { height: "0px", opacity: 0, overflow: "clip" },
+        ],
+        { ...timing, fill: "forwards" }, // se queda en el estado final hasta que React pinta "plegada"
+      );
+      animation.onfinish = () => {
+        setLooseCollapsed(true);
+        animation.cancel();
+      };
+    } else {
+      // flushSync: React pinta ya la lista desplegada, para poder medir cuánto ocupará
+      flushSync(() => setLooseCollapsed(false));
+      const to = visibleHeight();
+      el.animate(
+        [
+          { height: "0px", opacity: 0, overflow: "clip", transform: "translateY(-6px)" },
+          { height: `${to}px`, opacity: 1, overflow: "clip", transform: "translateY(0)" },
+        ],
+        timing,
+      );
+    }
+  }
+
+  // "todas": marca o desmarca todo lo visible (lo elegido fuera de la vista no se toca)
+  function selectAll(on: boolean) {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      for (const t of visible) {
+        if (on) next.add(t.id);
+        else next.delete(t.id);
+      }
+      return next;
+    });
+  }
 
   // ▶ de una fila: si ya suena, pausa / sigue; si no, cola nueva con la lista visible desde esa canción.
   function play(track: LibraryTrack) {
@@ -66,56 +182,321 @@ export default function Library({ tracks }: { tracks: LibraryTrack[] }) {
     else player.startQueue(visible, track, player.shuffleOn);
   }
 
-  if (tracks.length === 0) {
+  function toggleSelected(id: string, on: boolean) {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function clearSelection() {
+    setSelectedIds(new Set());
+  }
+
+  function addSelectedTo(folderId: number) {
+    const ids = selected;
+    startTransition(async () => {
+      await addToPlaylist(folderId, ids);
+      clearSelection();
+    });
+  }
+
+  function createWithSelected(name: string) {
+    const ids = selected;
+    startTransition(async () => {
+      await newPlaylist(name, ids);
+      clearSelection();
+    });
+  }
+
+  function removeSelectedFromFolder() {
+    if (!folder) return;
+    const ids = selected;
+    startTransition(async () => {
+      await removeFromPlaylist(folder.id, ids);
+      setSelectedIds(new Set());
+    });
+  }
+
+  // Carpeta nueva: una fila con un campo dentro de la propia lista (Enter crea, Esc cancela)
+  function createFolder(name: string) {
+    setCreatingFolder(false);
+    if (!name.trim()) return;
+    startTransition(async () => {
+      await newPlaylist(name);
+    });
+  }
+
+  // Borrar carpeta en dos pasos dentro de la página: "borrar carpeta" → "¿seguro? sí / no"
+  function removeFolder() {
+    if (!folder) return;
+    startTransition(async () => {
+      await deletePlaylist(folder.id);
+      router.push("/library", { transitionTypes: ["nav-back"] });
+    });
+  }
+
+  if (tracks.length === 0 && folders.length === 0) {
     return <p className="text-neutral-600">la biblioteca está vacía</p>;
+  }
+  if (folderId !== null && !folder) {
+    return (
+      <p className="text-neutral-600">
+        esa carpeta ya no existe ·{" "}
+        <Link href="/library" transitionTypes={["nav-back"]} className="text-neutral-400 hover:text-white">
+          volver a la biblioteca
+        </Link>
+      </p>
+    );
   }
 
   return (
-    <section className="flex flex-col gap-10">
+    <section className={`flex flex-col gap-10 ${pending ? "opacity-60" : ""}`}>
+      {folder && (
+        <div className="flex flex-col gap-3">
+          <Link href="/library" transitionTypes={["nav-back"]} className="w-fit text-neutral-500 hover:text-white">
+            ← biblioteca
+          </Link>
+          <div className="flex items-baseline justify-between gap-4">
+            {/* Mismo name que la fila de la lista: el navegador anima el nombre de un sitio a otro ("morph").
+                key: si cambia el nombre en el servidor, el campo se vuelve a crear con el valor nuevo */}
+            <ViewTransition name={`folder-${folder.id}`} share="morph" default="none">
+              <input
+                key={folder.name}
+                defaultValue={folder.name}
+                onBlur={(e) => {
+                  const name = e.currentTarget.value.trim();
+                  if (name && name !== folder.name) startTransition(() => renamePlaylist(folder.id, name));
+                }}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                // field-sizing: content → el campo mide lo que su texto (para que el "morph" no estire el nombre)
+                className="min-w-24 max-w-full bg-transparent text-base text-neutral-100 outline-none [field-sizing:content]"
+                aria-label="Nombre de la carpeta"
+              />
+            </ViewTransition>
+            {confirmingDelete ? (
+              <span className="animate-pop flex items-baseline gap-3">
+                <span className="text-neutral-500">¿borrar? las canciones se quedan</span>
+                <button onClick={removeFolder} className="text-red-400 hover:text-red-300">
+                  sí
+                </button>
+                <button onClick={() => setConfirmingDelete(false)} className="text-neutral-400 hover:text-white">
+                  no
+                </button>
+              </span>
+            ) : (
+              <>
+                <Link
+                  href={`/export?carpeta=${folder.id}`}
+                  transitionTypes={["nav-forward"]}
+                  className="text-neutral-400 hover:text-white"
+                >
+                  exportar →
+                </Link>
+                <button onClick={() => setConfirmingDelete(true)} className="text-neutral-600 hover:text-red-400">
+                  borrar carpeta
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       <input
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="buscar"
+        placeholder={folder ? `buscar en «${folder.name}»` : "buscar en toda la biblioteca"}
         className="border-b border-neutral-800 bg-transparent py-3 outline-none placeholder:text-neutral-600 focus:border-neutral-500"
         aria-label="Buscar en la biblioteca"
       />
 
-      <div className="flex flex-col gap-4">
-        <div className="flex items-baseline justify-between gap-4">
-          <p className="tabular-nums text-neutral-500">
-            {visible.length} {visible.length === 1 ? "canción" : "canciones"} · {formatTotal(totalDuration)} ·{" "}
-            {formatSize(totalSize)}
-          </p>
-          {visible.length > 0 && (
-            <div className="flex gap-5">
-              <button onClick={() => player.startQueue(visible, null, false)} className="text-neutral-300 hover:text-white">
-                ▶ reproducir
-              </button>
-              <button onClick={() => player.startQueue(visible, null, true)} className="text-neutral-500 hover:text-white">
-                aleatorio
-              </button>
-            </div>
+      {showFolders && (
+        <div className="flex flex-col gap-4">
+          <div className="flex items-baseline justify-between">
+            <p className="text-neutral-500">carpetas</p>
+            <button
+              onClick={() => setCreatingFolder(true)}
+              disabled={creatingFolder}
+              className="text-neutral-500 hover:text-white disabled:text-neutral-700"
+            >
+              + nueva
+            </button>
+          </div>
+          {folders.length === 0 && !creatingFolder ? (
+            <p className="text-neutral-600">sin carpetas: se crean al descargar una playlist, o con «+ nueva»</p>
+          ) : (
+            <ul className="flex flex-col">
+              {creatingFolder && (
+                <li className="animate-unfold border-t border-neutral-900">
+                  <form
+                    // Un solo camino para crear: al perder el foco (onBlur). Enter solo quita el foco;
+                    // Esc vacía el campo y lo quita (vacío = cancelar). Así nunca se crea dos veces.
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      (e.currentTarget.elements.namedItem("name") as HTMLInputElement).blur();
+                    }}
+                    className="flex items-center gap-3 py-2"
+                  >
+                    <input
+                      name="name"
+                      autoFocus
+                      maxLength={100}
+                      placeholder="nombre de la carpeta"
+                      onKeyDown={(e) => {
+                        if (e.key !== "Escape") return;
+                        e.currentTarget.value = "";
+                        e.currentTarget.blur();
+                      }}
+                      // Al salir del campo: si escribiste algo se crea; si está vacío, se cancela
+                      onBlur={(e) => createFolder(e.currentTarget.value)}
+                      className="min-w-0 flex-1 rounded-lg bg-neutral-900 px-3 py-1.5 text-neutral-100 outline-none ring-1 ring-neutral-800 placeholder:text-neutral-600 focus:ring-neutral-600"
+                      aria-label="Nombre de la carpeta nueva"
+                    />
+                    <span className="text-xs text-neutral-600">↵ crear · esc cancelar</span>
+                  </form>
+                </li>
+              )}
+              {folders.map((f) => {
+                const duration = f.trackIds.reduce((sum, id) => sum + (byId.get(id)?.duration ?? 0), 0);
+                return (
+                  <li key={f.id} className="border-t border-neutral-900">
+                    <Link
+                      href={`/library?carpeta=${f.id}`}
+                      transitionTypes={["nav-forward"]}
+                      className="group flex items-baseline gap-3 py-2.5"
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        <ViewTransition name={`folder-${f.id}`} share="morph" default="none">
+                          <span className="text-neutral-100">{f.name}</span>
+                        </ViewTransition>
+                      </span>
+                      <span className="tabular-nums text-neutral-600">
+                        {f.trackIds.length} {f.trackIds.length === 1 ? "canción" : "canciones"} ·{" "}
+                        {formatTotal(duration)}
+                      </span>
+                      <span className="text-neutral-700 group-hover:text-white">→</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
+      )}
 
-        <ul className="flex flex-col">
-          {visible.map((track) => (
-            <TrackRow
-              key={track.id}
-              track={track}
-              duplicate={isDuplicate(track)}
-              isCurrent={track.id === player.currentId}
-              isPlaying={track.id === player.currentId && player.playing}
-              onPlay={() => play(track)}
-              onDelete={() => player.removeTrack(track.id)}
-            />
-          ))}
-        </ul>
+      <div className="flex flex-col gap-4">
+        {showFolders && (
+          <button
+            onClick={toggleLoose}
+            className="group flex w-fit items-center gap-2 text-neutral-500 hover:text-neutral-200"
+            aria-expanded={!looseCollapsed}
+          >
+            {/* La flecha gira 90° al desplegar */}
+            <span
+              className={`inline-block text-neutral-600 transition-transform duration-300 ease-out group-hover:text-neutral-300 motion-reduce:transition-none ${looseCollapsed ? "" : "rotate-90"}`}
+            >
+              ›
+            </span>
+            canciones sueltas
+            {/* Plegada: el número se ve en el título, porque la cabecera de la lista queda oculta */}
+            <span
+              className={`tabular-nums text-neutral-600 transition-opacity duration-300 ${looseCollapsed ? "opacity-100" : "opacity-0"}`}
+            >
+              {loose.length}
+            </span>
+          </button>
+        )}
 
-        {visible.length === 0 && <p className="text-neutral-600">sin resultados</p>}
+        {/* Plegada: alto 0. overflow-clip recorta el contenido sin crear un contenedor de scroll
+            (así la barra "sticky" de elegidas sigue funcionando). La animación la hace toggleLoose. */}
+        <div
+          ref={looseRef}
+          className={collapsed ? "h-0 overflow-clip opacity-0" : ""}
+          inert={collapsed} // plegada: no se puede llegar a ella con el tabulador
+        >
+          <div className="flex flex-col gap-4">
+            <div className="flex items-baseline justify-between gap-4">
+              <label className="flex items-center gap-3 tabular-nums text-neutral-500">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  // Algunas elegidas, no todas: guion. "indeterminate" solo existe como propiedad, no como atributo HTML
+                  ref={(el) => {
+                    if (el) el.indeterminate = selected.length > 0 && !allSelected;
+                  }}
+                  disabled={visible.length === 0}
+                  onChange={(e) => selectAll(e.target.checked)}
+
+                  aria-label="Elegir todas"
+                />
+                <span>
+                  {visible.length} {visible.length === 1 ? "canción" : "canciones"} · {formatTotal(totalDuration)} ·{" "}
+                  {formatSize(totalSize)}
+                </span>
+              </label>
+              {visible.length > 0 && (
+                <div className="flex gap-5">
+                  <button
+                    onClick={() => player.startQueue(visible, null, false)}
+                    className="text-neutral-300 hover:text-white"
+                  >
+                    ▶ reproducir
+                  </button>
+                  <button
+                    onClick={() => player.startQueue(visible, null, true)}
+                    className="text-neutral-500 hover:text-white"
+                  >
+                    aleatorio
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <ul className="flex flex-col">
+              {visible.map((track) => (
+                <TrackRow
+                  key={track.id}
+                  track={track}
+                  duplicate={isDuplicate(track)}
+                  selected={selectedIds.has(track.id)}
+                  selecting={selected.length > 0}
+                  onSelect={(on) => toggleSelected(track.id, on)}
+                  isCurrent={track.id === player.currentId}
+                  isPlaying={track.id === player.currentId && player.playing}
+                  onPlay={() => play(track)}
+                  onDelete={() => player.removeTrack(track.id)}
+                />
+              ))}
+            </ul>
+
+            {visible.length === 0 && (
+              <p className="text-neutral-600">
+                {q
+                  ? "sin resultados"
+                  : folder
+                    ? "carpeta vacía: elige canciones en la biblioteca y «añadir a»"
+                    : "todas las canciones están en alguna carpeta"}
+              </p>
+            )}
+          </div>
+        </div>
       </div>
 
+      {selected.length > 0 && (
+        <SelectionBar
+          count={selected.length}
+          folders={folders.filter((f) => f.id !== folder?.id)}
+          inFolder={folder !== null}
+          raised={player.currentId !== null}
+          onAdd={addSelectedTo}
+          onCreate={createWithSelected}
+          onRemove={removeSelectedFromFolder}
+          onClear={clearSelection}
+        />
+      )}
     </section>
   );
 }
@@ -123,13 +504,26 @@ export default function Library({ tracks }: { tracks: LibraryTrack[] }) {
 type RowProps = {
   track: LibraryTrack;
   duplicate: boolean;
+  selected: boolean;
+  selecting: boolean; // hay alguna elegida: las casillas se ven siempre
+  onSelect: (on: boolean) => void;
   isCurrent: boolean;
   isPlaying: boolean;
   onPlay: () => void;
   onDelete: () => void;
 };
 
-function TrackRow({ track, duplicate, isCurrent, isPlaying, onPlay, onDelete }: RowProps) {
+function TrackRow({
+  track,
+  duplicate,
+  selected,
+  selecting,
+  onSelect,
+  isCurrent,
+  isPlaying,
+  onPlay,
+  onDelete,
+}: RowProps) {
   // useTransition: marca la llamada al servidor como "en curso" sin bloquear la interfaz.
   const [pending, startTransition] = useTransition();
 
@@ -142,14 +536,30 @@ function TrackRow({ track, duplicate, isCurrent, isPlaying, onPlay, onDelete }: 
     startTransition(() => updateTrack(track.id, title, artist));
   }
 
+  // Borrar en dos clics: el primero pide confirmación ("¿borrar?"), el segundo borra.
+  // Si sacas el ratón de la fila, se olvida.
+  const [confirming, setConfirming] = useState(false);
   function remove() {
-    if (!confirm(`¿Borrar "${track.title}" de la biblioteca y del disco?`)) return;
+    if (!confirming) {
+      setConfirming(true);
+      return;
+    }
     onDelete();
     startTransition(() => deleteTrack(track.id));
   }
 
   return (
-    <li className={`group flex items-center gap-3 border-t border-neutral-900 py-2.5 ${pending ? "opacity-40" : ""}`}>
+    <li
+      onMouseLeave={() => setConfirming(false)}
+      className={`group flex items-center gap-3 border-t border-neutral-900 py-2.5 ${pending ? "opacity-40" : ""}`}
+    >
+      <input
+        type="checkbox"
+        checked={selected}
+        onChange={(e) => onSelect(e.target.checked)}
+        className={`shrink-0 ${selected || selecting ? "" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}
+        aria-label={`Elegir ${track.title}`}
+      />
       <button
         onClick={onPlay}
         className={`w-4 shrink-0 text-xs ${isCurrent ? "text-neutral-200" : "text-neutral-600 opacity-0 group-hover:opacity-100 focus:opacity-100"} hover:text-white`}
@@ -187,13 +597,22 @@ function TrackRow({ track, duplicate, isCurrent, isPlaying, onPlay, onDelete }: 
       {duplicate && <span className="text-xs text-neutral-500">duplicada</span>}
       <button
         onClick={remove}
+        onBlur={() => setConfirming(false)}
         disabled={pending}
-        className="text-neutral-600 opacity-0 group-hover:opacity-100 hover:text-red-400 focus:opacity-100"
+        className={
+          confirming
+            ? "text-red-400 hover:text-red-300"
+            : "text-neutral-600 opacity-0 group-hover:opacity-100 hover:text-red-400 focus:opacity-100"
+        }
+        title={confirming ? "Se borra de la biblioteca y del disco" : undefined}
       >
-        borrar
+        {confirming ? "¿borrar?" : "borrar"}
       </button>
       {/* Volumen medido, peso del archivo y duración, en columnas de ancho fijo para que se alineen */}
-      <span className="w-[4.5rem] whitespace-nowrap text-right tabular-nums text-neutral-600" title="Volumen medido (se llevará a −14 LUFS al exportar)">
+      <span
+        className="w-[4.5rem] whitespace-nowrap text-right tabular-nums text-neutral-600"
+        title="Volumen medido (se llevará a −14 LUFS al exportar)"
+      >
         {track.loudness.toFixed(1)} LUFS
       </span>
       <span className="w-14 text-right tabular-nums text-neutral-600" title="Peso del archivo">

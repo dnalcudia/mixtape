@@ -34,7 +34,7 @@ type Status =
   | { state: "idle" }
   | { state: "loading" }
   | { state: "error"; message: string }
-  | { state: "ready"; kind: UrlInfo["kind"]; title: string };
+  | { state: "ready"; kind: UrlInfo["kind"]; title: string; playlistId?: string };
 
 // 177 → "2:57"
 function formatDuration(seconds: number | null): string {
@@ -104,7 +104,7 @@ export default function UrlPreview() {
     const loaded = toRows(data.tracks, data.kind !== "search");
     setPages(data.kind === "playlist" ? toPages(loaded, PLAYLIST_PAGE_SIZE) : { 1: loaded });
     setHasMore(data.hasMore ?? false);
-    setStatus({ state: "ready", kind: data.kind, title: data.title });
+    setStatus({ state: "ready", kind: data.kind, title: data.title, playlistId: data.playlistId });
   }
 
   async function goToPage(target: number) {
@@ -154,7 +154,11 @@ export default function UrlPreview() {
     const response = await fetch("/api/queue", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tracks }),
+      // De una playlist: el servidor las guarda también en una carpeta con su nombre
+      body: JSON.stringify({
+        tracks,
+        playlist: status.state === "ready" && status.playlistId ? { id: status.playlistId, name: status.title } : undefined,
+      }),
     });
     setSending(false);
 
@@ -218,7 +222,7 @@ export default function UrlPreview() {
                 type="checkbox"
                 checked={allSelected}
                 onChange={(e) => selectAll(e.target.checked)}
-                className="accent-neutral-200"
+               
               />
               {isSearch ? "todas en esta página" : "todas"}
             </label>
@@ -235,7 +239,7 @@ export default function UrlPreview() {
                   checked={row.selected}
                   onChange={(e) => updateRow(row.id, { selected: e.target.checked })}
                   aria-label={`Seleccionar ${row.title}`}
-                  className="accent-neutral-200"
+                 
                 />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <input
@@ -283,6 +287,7 @@ export default function UrlPreview() {
             )}
             <span className="flex items-center gap-4">
               {queueError && <span className="text-red-400">{queueError}</span>}
+              {isPlaylist && !queueError && <span className="text-neutral-600">a la carpeta «{status.title}»</span>}
               <button
                 onClick={handleDownload}
                 disabled={selected.length === 0 || sending}
