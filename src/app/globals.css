@@ -32,10 +32,10 @@ body {
 input[type="checkbox"] {
   appearance: none;
   flex-shrink: 0;
-  width: 15px;
-  height: 15px;
+  width: 0.9375rem; /* 15 px; en rem para que escale con la letra en pantallas grandes */
+  height: 0.9375rem;
   border: 1px solid #404040;
-  border-radius: 5px;
+  border-radius: 0.3125rem;
   background: transparent center / 11px no-repeat;
   cursor: pointer;
   transition:
@@ -170,6 +170,19 @@ input:not([type="checkbox"]):not([data-own-focus]):focus-visible {
   .animate-line-out,
   .animate-fade-right {
     animation: none;
+  }
+}
+
+/* Pantallas grandes: toda la interfaz crece un poco. Tailwind mide en rem (relativo al tamaño de letra
+   de <html>), así que cambiando solo ese tamaño, textos, espacios y el ancho de la columna escalan juntos. */
+@media (min-width: 1800px) {
+  html {
+    font-size: 112.5%; /* 18 px */
+  }
+}
+@media (min-width: 2400px) {
+  html {
+    font-size: 125%; /* 20 px */
   }
 }
 
