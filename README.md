@@ -33,7 +33,7 @@ y SQLite como proyecto para aprender.
 ## Instalación
 
 ```bash
-git clone <url-del-repo> mixtape
+git clone https://github.com/dnalcudia/mixtape.git
 cd mixtape
 npm install
 ```
@@ -114,3 +114,7 @@ npx tsc --noEmit  # comprobar tipos
 | `src/components/` | componentes de React (reproductor, biblioteca, exportador…) |
 | `src/lib/` | lógica de servidor: base de datos, cola de descargas, ffmpeg, limpieza de títulos |
 | `src/proxy.ts` | la "puerta" que filtra peticiones |
+
+## Licencia
+
+[MIT](LICENSE): puedes usar, copiar y modificar el código libremente, manteniendo el aviso de copyright.
