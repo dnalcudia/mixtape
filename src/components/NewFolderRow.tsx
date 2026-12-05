@@ -45,8 +45,13 @@ export default function NewFolderRow({ onCreate, onClosed }: Props) {
           e.preventDefault();
           create();
         }}
-        className="flex items-center gap-4 border-b border-neutral-700 py-2.5 transition-colors focus-within:border-neutral-400"
+        className="group relative flex items-center gap-4 py-2.5"
       >
+        {/* La línea de abajo se dibuja de izquierda a derecha al abrir y se recoge al cerrar */}
+        <span
+          aria-hidden
+          className={`absolute inset-x-0 bottom-0 h-px origin-left bg-neutral-600 transition-colors group-focus-within:bg-neutral-300 ${phase === "open" ? "animate-line-in" : "animate-line-out"}`}
+        />
         <input
           ref={inputRef}
           autoFocus
@@ -57,7 +62,7 @@ export default function NewFolderRow({ onCreate, onClosed }: Props) {
           onKeyDown={(e) => e.key === "Escape" && close()}
           // Clic fuera: con nombre se crea, vacío se cancela
           onBlur={create}
-          className="min-w-0 flex-1 bg-transparent text-neutral-100 outline-none placeholder:text-neutral-600"
+          className="animate-fade-right min-w-0 flex-1 bg-transparent text-neutral-100 outline-none placeholder:text-neutral-600"
           aria-label="Nombre de la carpeta nueva"
         />
 

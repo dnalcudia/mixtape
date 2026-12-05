@@ -60,6 +60,7 @@ function shuffle<T>(items: T[]): T[] {
 export const CROSSFADE_OPTIONS = [0, 3, 6, 10];
 const CROSSFADE_KEY = "mixtape:crossfade";
 const QUICK_FADE = 1; // al saltar a mano: un fundido corto, para que no corte de golpe
+const CLOSE_FADE = 0.6; // al cerrar el reproductor con ×: la música se apaga suave
 const crossfadeListeners = new Set<() => void>();
 function subscribeCrossfade(listener: () => void) {
   crossfadeListeners.add(listener);
@@ -97,6 +98,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   const analyserRef = useRef<AnalyserNode | null>(null);
   const gainsRef = useRef<GainNode[]>([]);
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [queue, setQueue] = useState<PlayerTrack[]>([]); // en el orden en que van a sonar
   const [order, setOrder] = useState<PlayerTrack[]>([]); // la misma cola en el orden de la lista
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -150,6 +152,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     if (!audiosRef.current[0] || !audiosRef.current[1]) return;
     connectGraph();
     finishFade();
+    cancelClose(); // si se estaba apagando por la ×, la nueva entra con normalidad
     const context = audioContextRef.current!;
     const from = activeRef.current;
     const to = 1 - from;
@@ -208,11 +211,31 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     else audio.pause();
   }
 
+  // Cerrar con ×: la barra se va al momento y la música baja hasta 0 en CLOSE_FADE segundos antes de pararse.
   function close() {
     finishFade();
-    audiosRef.current.forEach((audio) => audio?.pause());
     setCurrentId(null);
     setQueue([]);
+    const context = audioContextRef.current;
+    const audio = activeAudio();
+    if (!context || !audio || audio.paused) {
+      audiosRef.current.forEach((a) => a?.pause());
+      return;
+    }
+    const gain = gainsRef.current[activeRef.current].gain;
+    gain.cancelScheduledValues(context.currentTime);
+    gain.setValueCurveAtTime(fadeCurve("out", gain.value), context.currentTime, CLOSE_FADE);
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
+      audiosRef.current.forEach((a) => a?.pause());
+    }, CLOSE_FADE * 1000);
+  }
+
+  function cancelClose() {
+    if (!closeTimerRef.current) return;
+    clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = null;
+    audiosRef.current.forEach((a) => a?.pause()); // la que se apagaba se para ya
   }
 
   function next(fade = manualFade()) {

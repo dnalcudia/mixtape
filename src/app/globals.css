@@ -120,6 +120,33 @@ input[type="checkbox"]:focus-visible {
   overflow: clip;
   animation: folder-out 220ms cubic-bezier(0.4, 0, 1, 1) both;
 }
+/* Línea de la carpeta nueva: se dibuja (scaleX 0 → 1) y se recoge; el texto entra deslizándose un poco */
+@keyframes line-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes line-out {
+  to {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+}
+@keyframes fade-right {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+.animate-line-in {
+  animation: line-in 480ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.animate-line-out {
+  animation: line-out 220ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+.animate-fade-right {
+  animation: fade-right 360ms cubic-bezier(0.32, 0.72, 0, 1) 80ms both;
+}
 .animate-pop {
   animation: pop 180ms cubic-bezier(0.32, 0.72, 0, 1);
   transform-origin: bottom left;
@@ -128,7 +155,10 @@ input[type="checkbox"]:focus-visible {
   .animate-rise,
   .animate-pop,
   .animate-folder-in,
-  .animate-folder-out {
+  .animate-folder-out,
+  .animate-line-in,
+  .animate-line-out,
+  .animate-fade-right {
     animation: none;
   }
 }
