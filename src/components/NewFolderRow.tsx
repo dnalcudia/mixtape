@@ -39,27 +39,14 @@ export default function NewFolderRow({ onCreate, onClosed }: Props) {
         if (phase === "closing" && e.target === e.currentTarget) onClosed();
       }}
     >
+      {/* Minimalista: sin tarjeta, solo una línea fina debajo (como el buscador) que se aclara al escribir */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           create();
         }}
-        className="group my-2 flex items-center gap-3 rounded-xl bg-neutral-900/70 py-1.5 pr-1.5 pl-3 ring-1 ring-neutral-800 transition-shadow focus-within:ring-neutral-600 focus-within:shadow-[0_0_0_4px_rgba(255,255,255,0.03)]"
-        // Clic en cualquier parte de la fila: el foco va al campo
-        onClick={() => inputRef.current?.focus()}
+        className="flex items-center gap-4 border-b border-neutral-700 py-2.5 transition-colors focus-within:border-neutral-400"
       >
-        {/* Icono de carpeta (SVG): se ilumina mientras escribes */}
-        <svg
-          viewBox="0 0 16 16"
-          className={`h-4 w-4 shrink-0 transition-colors ${clean ? "text-neutral-200" : "text-neutral-600"}`}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.3"
-          aria-hidden
-        >
-          <path d="M1.75 4.25c0-.69.56-1.25 1.25-1.25h3l1.5 1.5H13c.69 0 1.25.56 1.25 1.25v6.5c0 .69-.56 1.25-1.25 1.25H3c-.69 0-1.25-.56-1.25-1.25v-8Z" />
-        </svg>
-
         <input
           ref={inputRef}
           autoFocus
@@ -70,7 +57,7 @@ export default function NewFolderRow({ onCreate, onClosed }: Props) {
           onKeyDown={(e) => e.key === "Escape" && close()}
           // Clic fuera: con nombre se crea, vacío se cancela
           onBlur={create}
-          className="min-w-0 flex-1 bg-transparent py-1 text-neutral-100 outline-none placeholder:text-neutral-600"
+          className="min-w-0 flex-1 bg-transparent text-neutral-100 outline-none placeholder:text-neutral-600"
           aria-label="Nombre de la carpeta nueva"
         />
 
@@ -79,21 +66,17 @@ export default function NewFolderRow({ onCreate, onClosed }: Props) {
         <button
           type="button"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={(e) => {
-            e.stopPropagation();
-            close();
-          }}
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-800 hover:text-white"
-          aria-label="Cancelar"
+          onClick={close}
+          className="text-neutral-600 transition-colors hover:text-neutral-300"
           title="Cancelar (Esc)"
         >
-          ×
+          cancelar
         </button>
         <button
           type="submit"
           onMouseDown={(e) => e.preventDefault()}
           disabled={!clean}
-          className="rounded-lg bg-neutral-100 px-3 py-1 text-neutral-900 transition-[background-color,opacity,transform] hover:bg-white active:scale-95 disabled:cursor-default disabled:opacity-25"
+          className="text-neutral-100 transition-colors hover:text-white disabled:cursor-default disabled:text-neutral-700"
           title="Crear (Enter)"
         >
           crear

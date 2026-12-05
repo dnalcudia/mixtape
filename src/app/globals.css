@@ -207,7 +207,24 @@ input[type="checkbox"]:focus-visible {
   animation: none;
 }
 
-/* El resto (fondo, ondas, reproductor) se queda tal cual, sin fundido: así las ondas no se congelan */
+/* El reproductor y el botón de subir / bajar tampoco se mueven, y van POR ENCIMA del contenido que se desliza.
+   (Las "fotos" de la transición se pintan en una capa sobre toda la página: sin esto, el contenido
+   pasaría por delante del reproductor durante la animación.) */
+::view-transition-group(player),
+::view-transition-group(scroll-button) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(player),
+::view-transition-old(scroll-button) {
+  display: none;
+}
+::view-transition-new(player),
+::view-transition-new(scroll-button) {
+  animation: none;
+}
+
+/* El resto (fondo, ondas) se queda tal cual, sin fundido: así las ondas no se congelan */
 ::view-transition-old(root) {
   display: none;
 }
