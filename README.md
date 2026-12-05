@@ -1,36 +1,116 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# mixtape
 
-## Getting Started
+App **local** para pasar música de YouTube a un USB (para el coche) o a un iPod. Descarga el audio, limpia los
+títulos ("Lyric Video", "Official Audio", el artista repetido…) y lo exporta en MP3 o M4A con el volumen igualado.
 
-First, run the development server:
+Funciona solo en tu ordenador (`127.0.0.1`): no hay servidor, cuentas ni nube. Hecha con Next.js, React, Tailwind
+y SQLite como proyecto para aprender.
+
+> **Uso personal.** Descarga solo contenido que tengas derecho a guardar. Descargar de YouTube puede ir contra sus
+> condiciones de uso y contra los derechos de autor según tu país. Tú eres responsable de lo que haces con la app.
+
+## Qué hace
+
+- **Descargar**: pega el enlace de una canción o playlist, o busca por texto. Revisa y edita título y artista antes de bajar.
+- **Biblioteca**: escucha las canciones (con aleatorio, fundido entre canciones y ondas que siguen la música),
+  ordénalas, búscalas y organízalas en carpetas. Una playlist descargada se convierte en carpeta.
+- **Exportar**:
+  - **USB**: MP3, nombres de archivo compatibles con FAT32, orden numérico y lista `.m3u`.
+  - **iPod**: M4A (AAC) en una carpeta para sincronizar con Finder / Música.
+  - Volumen igualado a −14 LUFS para que no haya saltos entre canciones.
+- **Herramientas**: comprueba e instala o actualiza yt-dlp y ffmpeg desde la propia app.
+
+## Requisitos
+
+| Qué | Para qué | Cómo |
+|---|---|---|
+| macOS (probado), o Linux | — | En Windows debería funcionar con WSL, sin probar. |
+| [Node.js](https://nodejs.org) 20 o superior (recomendado 24) | ejecutar la app | `brew install node`, o el instalador de nodejs.org |
+| [Homebrew](https://brew.sh) | instalar y actualizar lo de abajo | ver brew.sh (una vez, desde la Terminal) |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | descargar el audio | `brew install yt-dlp`, o desde la app |
+| [ffmpeg](https://ffmpeg.org) | convertir y medir el volumen | `brew install ffmpeg`, o desde la app |
+
+## Instalación
+
+```bash
+git clone <url-del-repo> mixtape
+cd mixtape
+npm install
+```
+
+Si te faltan yt-dlp o ffmpeg, puedes instalarlos ahora (`brew install yt-dlp ffmpeg`) o después desde la app.
+
+## Uso
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abre **http://127.0.0.1:3000**.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- La primera vez, mira el pie de la pantalla de inicio: si falta alguna herramienta, aparece en rojo. Pulsa sobre él
+  para ir a **herramientas** e instalarla con un clic.
+- Para que vaya más rápido en el día a día, usa la versión optimizada:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+  ```bash
+  npm run build
+  npm start
+  ```
 
-## Learn More
+Para pararla: `Ctrl + C` en la Terminal.
 
-To learn more about Next.js, take a look at the following resources:
+### Pasar la música
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **USB**: conéctalo, ve a **exportar**, elige qué canciones (o una carpeta), el formato MP3 y el USB como destino.
+- **iPod**: elige M4A y exporta a una carpeta local. Luego, en Finder (o en la app Música), arrastra esa carpeta a tu
+  biblioteca y sincroniza el iPod. Los iPod no aceptan copiar archivos a mano.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Mantenerla al día
 
-## Deploy on Vercel
+- **Si una descarga falla**, casi siempre es porque YouTube cambió algo. Ve a **herramientas → yt-dlp → actualizar**
+  (o `brew upgrade yt-dlp`).
+- **Actualizar la app**: `git pull && npm install`.
+- Las herramientas instaladas fuera de Homebrew salen como "a mano": actualízalas por tu cuenta.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Tus datos
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Todo se guarda dentro del proyecto, en `data/`, que **no se sube a Git**:
+
+```
+data/
+  audio/       el audio original de cada canción (<id>.opus / <id>.m4a)
+  exports/     lo exportado a "carpeta local"
+  mixtape.db   la biblioteca (SQLite): títulos, artistas, carpetas
+```
+
+Para empezar de cero, para la app y borra `data/`. Para hacer una copia de seguridad, copia esa carpeta.
+
+## Seguridad
+
+La app no tiene usuarios ni contraseñas, así que se protege de otra forma:
+
+- Escucha **solo en 127.0.0.1**: otros equipos de tu red no pueden entrar. **No la publiques en internet** ni cambies `-H 127.0.0.1`.
+- `src/proxy.ts` rechaza las peticiones que no vienen de la propia app. Así, una web que visites no puede
+  mandarle órdenes (CSRF) ni leer sus respuestas haciéndose pasar por `localhost` (DNS rebinding).
+- Los datos que llegan del navegador se validan, y los comandos externos (yt-dlp, ffmpeg, brew) se lanzan con
+  argumentos fijos, nunca con texto libre en una shell.
+- Solo se borran archivos dentro de `data/audio`.
+
+## Desarrollo
+
+```bash
+npm test          # tests (Vitest)
+npm run lint      # ESLint
+npx tsc --noEmit  # comprobar tipos
+```
+
+- `docs/SPEC.md`: qué hace cada fase y por qué.
+- Código en inglés; interfaz, comentarios y documentación en español.
+- Si cambias `src/lib/queue.ts`, `audio.ts` o `db.ts`, reinicia `npm run dev`: se guardan en memoria entre recargas.
+
+| Carpeta | Contenido |
+|---|---|
+| `src/app/` | páginas (`/`, `/library`, `/export`, `/tools`) y API (`/api/...`) |
+| `src/components/` | componentes de React (reproductor, biblioteca, exportador…) |
+| `src/lib/` | lógica de servidor: base de datos, cola de descargas, ffmpeg, limpieza de títulos |
+| `src/proxy.ts` | la "puerta" que filtra peticiones |

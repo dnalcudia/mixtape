@@ -42,3 +42,16 @@ next-env.d.ts
 
 # música descargada y base de datos (local)
 /data
+
+# configuración local de asistentes y editores
+/.claude/
+.vscode/
+.idea/
+
+# por si acaso: audio, bases de datos y portadas sueltas nunca se suben
+*.opus
+*.m4a
+*.mp3
+*.db
+*.db-journal
+*.sqlite
