@@ -45,6 +45,13 @@ Requisitos del sistema: `brew install yt-dlp ffmpeg`.
 id de YouTube, título, artista, álbum (opcional), año (opcional), duración, ruta del audio original, fecha de descarga.
 **Sin portada.**
 
+## Descarga y volumen
+- Se descarga el mejor audio de YouTube **sin convertir** (normalmente Opus ~160 kbps) en `data/audio/<id>.<ext>`.
+- Al descargar se mide el volumen con `ffmpeg loudnorm` (primera pasada) y se guarda en SQLite.
+- Al exportar se normaliza todo a **−14 LUFS**, pico −1 dBTP (segunda pasada, en la misma conversión).
+- Cola en memoria, 2 descargas simultáneas, progreso por SSE; se saltan las canciones ya descargadas (por id).
+- En la vista previa, las canciones con el mismo título y artista se marcan como duplicadas y quedan desmarcadas.
+
 ## Formatos de exportación
 - **MP3** (USB del coche): ID3v2.3, nombres de archivo seguros para FAT32, prefijo numérico para el orden, `.m3u` por playlist.
 - **M4A/AAC** (iPod nano): se exporta a una carpeta y se sincroniza con Finder.
@@ -54,7 +61,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 1. **Setup**: proyecto, estructura, comprobación de yt-dlp y ffmpeg. ✓
 2. **Vista previa**: URL o búsqueda → info con `yt-dlp -J`. ✓
 3. **Limpieza de títulos** en TypeScript, con tests. ✓
-4. **Descarga + cola** con progreso (SSE).
+4. **Descarga + cola** con progreso (SSE). ✓
 5. **Biblioteca** en SQLite.
 6. **Exportar** a USB / iPod.
 7. **Extras**: búsqueda por texto, normalización.

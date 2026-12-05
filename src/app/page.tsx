@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { checkTools } from "@/lib/tools";
 import UrlPreview from "@/components/UrlPreview";
+import DownloadQueue from "@/components/DownloadQueue";
 
 // Esta página es un Server Component (el valor por defecto en el App Router).
 // Dentro usa <UrlPreview />, que es un Client Component: el servidor envía su HTML inicial
@@ -17,6 +18,7 @@ export default function Home() {
       </header>
 
       <UrlPreview />
+      <DownloadQueue />
 
       <footer className="mt-auto text-sm text-neutral-500">
         {/* Parte dinámica: se calcula en cada visita. Mientras tanto se muestra el fallback. */}
