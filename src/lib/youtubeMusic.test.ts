@@ -61,8 +61,8 @@ describe("relevantSongs", () => {
   it("el karaoke sí sale si se busca a propósito", () => {
     expect(relevantSongs(songs, "titi me pregunto karaoke").map((s) => s.id)).toEqual(["IDQXgtOlb60"]);
   });
-  it("buscando un artista: sus canciones, como mucho 5", () => {
-    const many: MusicSong[] = Array.from({ length: 9 }, (_, i) => ({
+  it("buscando un artista: sus canciones, como mucho MAX_MUSIC_RESULTS", () => {
+    const many: MusicSong[] = Array.from({ length: 30 }, (_, i) => ({
       id: `song-${i}`.padEnd(11, "x"),
       title: `Canción ${i}`,
       artists: "Bad Bunny",

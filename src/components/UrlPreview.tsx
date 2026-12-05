@@ -35,7 +35,14 @@ type Status =
   | { state: "idle" }
   | { state: "loading" }
   | { state: "error"; message: string }
-  | { state: "ready"; kind: UrlInfo["kind"]; title: string; playlistId?: string };
+  | {
+      state: "ready";
+      kind: UrlInfo["kind"];
+      title: string;
+      playlistId?: string;
+      source?: UrlInfo["source"]; // búsquedas: YouTube Music o vídeos de YouTube
+      fallback?: UrlInfo["fallback"];
+    };
 
 // 177 → "2:57"
 function formatDuration(seconds: number | null): string {
@@ -60,8 +67,10 @@ export default function UrlPreview() {
 
   const isSearch = status.state === "ready" && status.kind === "search";
   const isPlaylist = status.state === "ready" && status.kind === "playlist";
+  const source = status.state === "ready" ? status.source : undefined;
   const pageCount = Object.keys(pages).length;
-  const showPagination = isSearch || pageCount > 1;
+  // YouTube Music llega en una sola página; los vídeos y las playlists largas se paginan
+  const showPagination = (isSearch && source === "youtube") || pageCount > 1;
 
   const rows = pages[page] ?? [];
   const allRows = Object.values(pages).flat();
@@ -83,19 +92,26 @@ export default function UrlPreview() {
   }
 
   // Pide una página al Route Handler (src/app/api/info/route.ts)
-  async function fetchPage(query: string, pageNumber: number): Promise<UrlInfo | ApiError> {
-    const response = await fetch(`/api/info?q=${encodeURIComponent(query)}&page=${pageNumber}`);
+  // videos = true: buscar directamente en los vídeos de YouTube, sin pasar por YouTube Music
+  async function fetchPage(query: string, pageNumber: number, videos = false): Promise<UrlInfo | ApiError> {
+    const from = videos ? "&fuente=youtube" : "";
+    const response = await fetch(`/api/info?q=${encodeURIComponent(query)}&page=${pageNumber}${from}`);
     return response.json();
   }
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); // evita que el formulario recargue la página
+    load(url);
+  }
+
+  // Carga la página 1 de un enlace o una búsqueda (en YouTube Music, o en vídeos si videos = true)
+  async function load(query: string, videos = false) {
     setStatus({ state: "loading" });
     setPages({});
     setPage(1);
     setQueueError(null);
 
-    const data = await fetchPage(url, 1);
+    const data = await fetchPage(query, 1, videos);
     if ("error" in data) {
       setStatus({ state: "error", message: data.error });
       return;
@@ -105,7 +121,14 @@ export default function UrlPreview() {
     const loaded = toRows(data.tracks, data.kind !== "search");
     setPages(data.kind === "playlist" ? toPages(loaded, PLAYLIST_PAGE_SIZE) : { 1: loaded });
     setHasMore(data.hasMore ?? false);
-    setStatus({ state: "ready", kind: data.kind, title: data.title, playlistId: data.playlistId });
+    setStatus({
+      state: "ready",
+      kind: data.kind,
+      title: data.title,
+      playlistId: data.playlistId,
+      source: data.source,
+      fallback: data.fallback,
+    });
   }
 
   async function goToPage(target: number) {
@@ -115,7 +138,7 @@ export default function UrlPreview() {
       return;
     }
     setLoadingPage(true);
-    const data = await fetchPage(status.title, target);
+    const data = await fetchPage(status.title, target, source === "youtube");
     setLoadingPage(false);
     if ("error" in data) {
       setHasMore(false); // p. ej. "No hay más resultados."
@@ -222,6 +245,18 @@ export default function UrlPreview() {
             </span>
           </div>
 
+          {/* De dónde salen los resultados de una búsqueda */}
+          {isSearch && source === "youtube" && (
+            <p className="-mt-2 text-xs text-neutral-600">
+              {status.fallback === "not-found"
+                ? "no está en YouTube Music · "
+                : status.fallback === "unavailable"
+                  ? "YouTube Music no respondió · "
+                  : ""}
+              vídeos de YouTube
+            </p>
+          )}
+
           {rows.length > 1 && (
             <label className="flex w-fit cursor-pointer items-center gap-3 text-neutral-500 hover:text-neutral-300">
               <input type="checkbox" checked={allSelected} onChange={(e) => selectAll(e.target.checked)} />
@@ -232,12 +267,6 @@ export default function UrlPreview() {
           <ul className={`flex flex-col ${loadingPage ? "opacity-40" : ""}`}>
             {rows.map((row, index) => (
               <Fragment key={row.id}>
-                {/* Tras el audio oficial de YouTube Music, un rótulo separa los vídeos */}
-                {index > 0 && !row.source && rows[index - 1].source && (
-                  <li aria-hidden className="pb-1 pt-5 text-xs text-neutral-600">
-                    vídeos
-                  </li>
-                )}
                 <li
                   className={`flex items-center gap-3 border-t border-neutral-900 py-2.5 ${row.selected ? "" : "opacity-40"}`}
                 >
@@ -264,7 +293,7 @@ export default function UrlPreview() {
                   </div>
                   {row.duplicate && <span className="text-xs text-neutral-500">duplicada</span>}
                   {/* La primera canción de YouTube Music es la opción recomendada: el audio del disco, sin videoclip */}
-                  {row.source && index === 0 && (
+                  {row.source && index === 0 && page === 1 && (
                     <span
                       className="text-xs text-neutral-100"
                       title="Audio oficial del disco, sin escenas del videoclip"
@@ -317,6 +346,14 @@ export default function UrlPreview() {
                   →
                 </button>
               </span>
+            ) : isSearch && source === "youtube-music" ? (
+              // ¿Buscas un directo, un remix o algo que no está en YouTube Music?
+              <button
+                onClick={() => status.state === "ready" && load(status.title, true)}
+                className="text-neutral-600 transition-colors hover:text-neutral-300"
+              >
+                buscar en vídeos de YouTube
+              </button>
             ) : (
               <span />
             )}

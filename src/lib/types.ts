@@ -11,6 +11,9 @@ export type Track = {
   source?: "youtube-music"; // canción de YouTube Music (audio oficial del disco), no un vídeo
 };
 
+// Una búsqueda va primero a YouTube Music (canciones, audio oficial) y, si no está ahí, a los vídeos de YouTube
+export type SearchSource = "youtube-music" | "youtube";
+
 export type UrlInfo = {
   kind: "track" | "playlist" | "search";
   title: string; // título de la playlist o de la canción, o el texto buscado
@@ -18,6 +21,9 @@ export type UrlInfo = {
   tracks: Track[];
   page?: number; // solo en búsquedas
   hasMore?: boolean; // ¿hay otra página de resultados?
+  source?: SearchSource; // solo en búsquedas: de dónde salen los resultados
+  // Solo si se buscó en YouTube Music y se pasó a los vídeos: no tenía la canción, o no respondió
+  fallback?: "not-found" | "unavailable";
 };
 
 // Una canción en la cola de descargas

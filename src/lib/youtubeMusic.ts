@@ -4,8 +4,8 @@
 // yt-dlp usa la misma. Le pedimos lo que pide la web al buscar con el filtro "Canciones" y leemos de la respuesta
 // título, artistas y duración.
 //
-// Como es interna, YouTube puede cambiarla sin avisar. Por eso todo aquí falla "en silencio": si algo sale mal se
-// devuelve una lista vacía y la búsqueda sigue mostrando los vídeos normales.
+// Como es interna, YouTube puede cambiarla sin avisar. Por eso aquí nada lanza errores: si algo sale mal se
+// devuelve null y la búsqueda pasa a los vídeos normales de YouTube.
 import { cleanTrack } from "./cleanTitle";
 import { matchesQuery, normalize } from "./search";
 import type { Track } from "./types";
@@ -13,7 +13,7 @@ import type { Track } from "./types";
 const ENDPOINT = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false";
 const SONGS_FILTER = "EgWKAQIIAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D"; // el filtro "Canciones" de la web, codificado
 const TIMEOUT_MS = 5_000;
-export const MAX_MUSIC_RESULTS = 5;
+export const MAX_MUSIC_RESULTS = 20; // lo que trae una respuesta de YouTube Music
 
 // Versiones que casi nunca son "la canción": se descartan salvo que se busquen a propósito
 const UNWANTED = ["karaoke", "instrumental", "cover", "8d", "slowed", "sped up", "nightcore"];
@@ -83,7 +83,9 @@ function toTrack(song: MusicSong): Track {
   };
 }
 
-export async function searchMusicSongs(query: string): Promise<Track[]> {
+// Canciones de YouTube Music que encajan con la búsqueda.
+// [] = YouTube Music respondió pero no tiene la canción; null = no respondió (o cambió su formato).
+export async function searchMusicSongs(query: string): Promise<Track[] | null> {
   try {
     const res = await fetch(ENDPOINT, {
       method: "POST",
@@ -99,7 +101,7 @@ export async function searchMusicSongs(query: string): Promise<Track[]> {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return relevantSongs(parseMusicResponse(await res.json()), query).map(toTrack);
   } catch (err) {
-    console.warn("YouTube Music no respondió; se muestran solo vídeos:", (err as Error).message);
-    return [];
+    console.warn("YouTube Music no respondió; se buscará en vídeos:", (err as Error).message);
+    return null;
   }
 }

@@ -138,21 +138,22 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Sin duración conocida: siempre al final. Se recuerda en localStorage; no cambia nada guardado.
    - Reproducir, aleatorio y "todas" usan el orden que se ve.
    - (La portada con degradado queda descartada por ahora.)
-13. **Audio oficial de YouTube Music primero** en las búsquedas por texto:
-   - Además de la búsqueda de vídeos (yt-dlp), la página 1 pide a YouTube Music sus **canciones**, en paralelo.
+13. **Buscar en YouTube Music** (audio oficial) y solo si no está, en los vídeos de YouTube:
+   - Una búsqueda por texto va primero a las **canciones** de YouTube Music: el audio del disco, sin escenas del videoclip.
      Se usa la misma API interna que usa yt-dlp (`music.youtube.com/youtubei/v1/search`, filtro "Canciones"):
      ~0.6 s y trae título, artistas, álbum y duración. yt-dlp también llega a esa lista, pero sin artista ni duración.
-   - Solo se muestran las canciones **que encajan con lo buscado**: todas las palabras de la búsqueda aparecen en el
+   - Solo cuentan las canciones **que encajan con lo buscado**: todas las palabras de la búsqueda aparecen en el
      título o en los artistas (sin acentos ni mayúsculas). Se descartan karaoke, instrumental, cover, 8D, slowed,
-     sped up y nightcore, salvo que la búsqueda pida alguna de esas versiones. Máximo 5.
-     - Buscar una canción ("bad bunny tití me preguntó"): sale su versión de YouTube Music la primera.
-     - Buscar un artista ("bad bunny"): salen hasta 5 canciones suyas de YouTube Music antes que los videoclips.
-   - Van arriba del todo, antes de los vídeos. La primera lleva **"recomendada"** y todas **"youtube music"**, para que
-     se sepa que son el audio oficial. El enlace ↗ abre `music.youtube.com`.
-   - Las páginas siguientes son solo vídeos, como antes.
-   - Se descargan igual que cualquier vídeo (mismo id de YouTube). El título se limpia con las mismas reglas.
-   - Si YouTube Music no responde en 5 s o cambia su formato, se muestran solo los vídeos, sin ningún error:
-     es una mejora, no una dependencia.
+     sped up y nightcore, salvo que la búsqueda pida alguna de esas versiones. Hasta 20, en una sola página.
+     - Buscar una canción ("bad bunny tití me preguntó"): sale su versión de YouTube Music.
+     - Buscar un artista ("canserbero"): salen sus canciones.
+   - La primera lleva **"recomendada"**; el enlace de cada una dice "youtube music ↗" y abre `music.youtube.com`.
+   - Si no hay ninguna que encaje, se buscan **vídeos de YouTube** (paginados como antes), con la nota
+     "no está en YouTube Music · vídeos de YouTube".
+   - Abajo, "buscar en vídeos de YouTube" repite la búsqueda en vídeos (directos, remixes, lo que no está en Music).
+   - Si YouTube Music no responde en 5 s o cambia su formato, se pasa a los vídeos ("YouTube Music no respondió"):
+     nunca deja la búsqueda sin resultados por su culpa.
+   - Se descargan igual que cualquier vídeo (mismo id de YouTube); el título y el artista son los de YouTube Music.
 14. **Letras sincronizadas** (siguiente rama, se detalla al empezarla):
    - Fuente: LRCLIB (gratis, sin cuenta), buscando por artista, título y duración. Se guardan en la base de datos.
    - Se buscan al descargar y, para las canciones que ya están, con un botón.
