@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 const LINKS = [
   { href: "/", label: "descargar" },
   { href: "/library", label: "biblioteca" },
+  { href: "/export", label: "exportar" },
 ];
 
 export default function Nav() {
