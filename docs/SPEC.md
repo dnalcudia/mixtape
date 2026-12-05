@@ -131,8 +131,9 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Saltar a mano (siguiente, anterior, elegir otra) también funde, pero más rápido (1 s).
    - Curvas de igual potencia (seno / coseno) para que no haya bajón a mitad. El fundido nunca dura más que un tercio
      de la canción ni más de lo que le queda. Pausar a mitad de un fundido lo completa al instante.
-12. **Portada con degradado** al exportar:
-   - Se muestra un degradado al azar, con los colores de una canción al azar del mixtape; "otro" saca uno nuevo.
-   - El elegido se incrusta como portada en **todas** las canciones exportadas (MP3 y M4A) y como `cover.jpg`.
-   - Se dibuja en el navegador (canvas) y el servidor lo vuelve a codificar con ffmpeg a JPEG 600×600
-     (así nunca se guarda tal cual algo que llega de fuera).
+12. **Ordenar canciones** en la biblioteca:
+   - "ordenar por: añadidas (o carpeta) · título · artista · duración" y una flecha ↑/↓ para invertir el sentido.
+   - Pulsar la columna ya elegida también invierte. Texto comparado como en español (acentos, ñ, números naturales).
+   - Sin duración conocida: siempre al final. Se recuerda en localStorage; no cambia nada guardado.
+   - Reproducir, aleatorio y "todas" usan el orden que se ve.
+   - (La portada con degradado queda descartada por ahora.)
