@@ -6,7 +6,19 @@ import { useState } from "react";
 import type { ApiError, Track, UrlInfo } from "@/lib/types";
 
 // Una fila de la vista previa: la canción más lo que el usuario puede cambiar.
-type PreviewRow = Track & { selected: boolean };
+type PreviewRow = Track & { selected: boolean; duplicate: boolean };
+
+// Marca como duplicadas las canciones con el mismo título y artista que una anterior
+// (p. ej. "Lyric Video" y "Video Oficial" de la misma canción) y las deja desmarcadas.
+function toRows(tracks: Track[]): PreviewRow[] {
+  const seen = new Set<string>();
+  return tracks.map((track) => {
+    const key = `${track.title}|${track.artist}`.toLowerCase();
+    const duplicate = seen.has(key);
+    seen.add(key);
+    return { ...track, selected: !duplicate, duplicate };
+  });
+}
 
 type Status =
   | { state: "idle" }
@@ -27,6 +39,32 @@ export default function UrlPreview() {
   const [url, setUrl] = useState("");
   const [status, setStatus] = useState<Status>({ state: "idle" });
   const [rows, setRows] = useState<PreviewRow[]>([]);
+  const [sending, setSending] = useState(false);
+  const [queueError, setQueueError] = useState<string | null>(null);
+
+  // Manda las canciones elegidas (con los títulos ya editados) a la cola del servidor.
+  // El progreso no se sigue aquí: lo muestra <DownloadQueue />, que escucha al servidor por su cuenta.
+  async function handleDownload() {
+    setSending(true);
+    setQueueError(null);
+    const tracks: Track[] = selected; // el campo extra "selected" lo ignora el servidor
+    const response = await fetch("/api/queue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tracks }),
+    });
+    setSending(false);
+
+    if (!response.ok) {
+      const data: ApiError = await response.json();
+      setQueueError(data.error);
+      return;
+    }
+    // Listo: vaciamos la vista previa para la siguiente búsqueda.
+    setRows([]);
+    setUrl("");
+    setStatus({ state: "idle" });
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); // evita que el formulario recargue la página
@@ -41,7 +79,7 @@ export default function UrlPreview() {
       setStatus({ state: "error", message: data.error });
       return;
     }
-    setRows(data.tracks.map((t) => ({ ...t, selected: true })));
+    setRows(toRows(data.tracks));
     setStatus({ state: "ready", kind: data.kind, title: data.title });
   }
 
@@ -126,6 +164,9 @@ export default function UrlPreview() {
                       YouTube: {row.originalTitle}
                     </span>
                   )}
+                  {row.duplicate && (
+                    <span className="text-xs text-amber-600">Duplicada: otra versión ya está en la lista</span>
+                  )}
                 </div>
                 <span className="font-mono text-sm text-neutral-500">
                   {formatDuration(row.duration)}
@@ -134,13 +175,16 @@ export default function UrlPreview() {
             ))}
           </ul>
 
-          <button
-            disabled
-            title="Llega en la fase 4"
-            className="self-end rounded-lg bg-neutral-900 px-5 py-2 font-medium text-white opacity-40 dark:bg-white dark:text-neutral-900"
-          >
-            Descargar {selected.length}
-          </button>
+          <div className="flex items-center justify-end gap-4">
+            {queueError && <p className="text-sm text-red-600">{queueError}</p>}
+            <button
+              onClick={handleDownload}
+              disabled={selected.length === 0 || sending}
+              className="rounded-lg bg-neutral-900 px-5 py-2 font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+            >
+              {sending ? "Enviando…" : `Descargar ${selected.length}`}
+            </button>
+          </div>
         </div>
       )}
     </section>

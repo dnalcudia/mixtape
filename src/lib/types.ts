@@ -16,5 +16,23 @@ export type UrlInfo = {
   tracks: Track[];
 };
 
+// Una canción en la cola de descargas
+export type JobStatus =
+  | "queued" // esperando turno
+  | "downloading"
+  | "measuring" // midiendo el volumen
+  | "done"
+  | "skipped" // ya estaba descargada
+  | "error";
+
+export type QueueJob = {
+  id: string;
+  title: string;
+  artist: string;
+  status: JobStatus;
+  progress: number; // 0–100
+  error?: string;
+};
+
 // Formato de los errores que devuelve la API
 export type ApiError = { error: string };

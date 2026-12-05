@@ -1,0 +1,118 @@
+// Cola de descargas en memoria. Solo servidor.
+//
+// Vive dentro del proceso de Node mientras `npm run dev` siga corriendo:
+// - si cierras la pestaña del navegador, las descargas continúan;
+// - si paras el servidor, lo pendiente se pierde (lo ya descargado queda en SQLite).
+import { EventEmitter } from "node:events";
+import { downloadAudio, measureLoudness } from "./audio";
+import { hasTrack, saveTrack } from "./db";
+import type { QueueJob, Track } from "./types";
+
+const CONCURRENCY = 2; // descargas simultáneas (más puede hacer que YouTube limite)
+
+class DownloadQueue {
+  private jobs = new Map<string, QueueJob>(); // Map conserva el orden de inserción
+  private tracks = new Map<string, Track>();
+  private running = 0;
+  // Avisa a quien escuche (las conexiones SSE) cada vez que algo cambia.
+  readonly events = new EventEmitter();
+
+  constructor() {
+    this.events.setMaxListeners(50);
+  }
+
+  snapshot(): QueueJob[] {
+    return [...this.jobs.values()];
+  }
+
+  // Añade canciones. Las ya descargadas o ya en cola no se repiten.
+  add(tracks: Track[]): void {
+    for (const track of tracks) {
+      const existing = this.jobs.get(track.id);
+      if (existing && existing.status !== "error") continue; // ya en cola (los errores se pueden reintentar)
+
+      const job: QueueJob = {
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        status: hasTrack(track.id) ? "skipped" : "queued",
+        progress: hasTrack(track.id) ? 100 : 0,
+      };
+      this.jobs.delete(track.id); // al reintentar, pasa al final de la lista
+      this.jobs.set(track.id, job);
+      this.tracks.set(track.id, track);
+    }
+    this.changed();
+    this.next();
+  }
+
+  // Quita de la lista lo terminado (hechas, saltadas y con error).
+  clearFinished(): void {
+    for (const [id, job] of this.jobs) {
+      if (["done", "skipped", "error"].includes(job.status)) this.jobs.delete(id);
+    }
+    this.changed();
+  }
+
+  private update(id: string, changes: Partial<QueueJob>): void {
+    const job = this.jobs.get(id);
+    if (!job) return;
+    // Objeto nuevo en lugar de mutar: quien tenga el anterior no ve cambios a medias.
+    this.jobs.set(id, { ...job, ...changes });
+    this.changed();
+  }
+
+  private changed(): void {
+    this.events.emit("change", this.snapshot());
+  }
+
+  // Arranca trabajos mientras haya hueco.
+  private next(): void {
+    while (this.running < CONCURRENCY) {
+      const job = [...this.jobs.values()].find((j) => j.status === "queued");
+      if (!job) return;
+      this.running++;
+      this.process(job.id).finally(() => {
+        this.running--;
+        this.next();
+      });
+    }
+  }
+
+  private async process(id: string): Promise<void> {
+    const track = this.tracks.get(id)!;
+    try {
+      this.update(id, { status: "downloading", progress: 0 });
+
+      // El progreso llega muchas veces por segundo: solo avisamos si sube al menos 1 %.
+      let last = 0;
+      const { filePath, codec } = await downloadAudio(track.url, (percent) => {
+        if (percent - last >= 1 || percent === 100) {
+          last = percent;
+          this.update(id, { progress: percent });
+        }
+      });
+
+      this.update(id, { status: "measuring", progress: 100 });
+      const loudness = await measureLoudness(filePath);
+
+      saveTrack({
+        id,
+        title: track.title,
+        artist: track.artist,
+        originalTitle: track.originalTitle,
+        duration: track.duration,
+        filePath,
+        codec,
+        loudness,
+      });
+      this.update(id, { status: "done" });
+    } catch (err) {
+      this.update(id, { status: "error", error: (err as Error).message });
+    }
+  }
+}
+
+// Una sola cola para todo el servidor, que sobrevive a las recargas de desarrollo.
+const globalForQueue = globalThis as unknown as { mixtapeQueue?: DownloadQueue };
+export const queue = (globalForQueue.mixtapeQueue ??= new DownloadQueue());

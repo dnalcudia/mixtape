@@ -12,3 +12,9 @@
 - Spec en `docs/SPEC.md`. Una rama por fase → prueba en local → merge a `main` solo con aprobación.
 - Proyecto educativo: explicar cada concepto nuevo mientras se construye.
 - Next.js 16 con Cache Components: leer `node_modules/next/dist/docs/` antes de usar APIs de Next.
+
+## Notas de desarrollo
+- La cola (`src/lib/queue.ts`) y la base de datos (`src/lib/db.ts`) se guardan en `globalThis` para sobrevivir
+  a las recargas de `next dev`. Por eso, **al cambiar `queue.ts`, `audio.ts` o `db.ts`, reinicia `npm run dev`**:
+  si no, la cola sigue usando el código viejo.
+- Datos locales en `data/` (ignorado por Git): `data/audio/<id>.opus` y `data/mixtape.db`.
