@@ -16,6 +16,7 @@ import {
   updateTrack,
 } from "@/app/library/actions";
 import { usePlayer } from "./PlayerProvider";
+import NewFolderRow from "./NewFolderRow";
 import SelectionBar from "./SelectionBar";
 
 export type LibraryTrack = {
@@ -85,6 +86,7 @@ export default function Library({ tracks, folders, folderId }: Props) {
   const player = usePlayer();
   const looseRef = useRef<HTMLDivElement>(null);
   const [creatingFolder, setCreatingFolder] = useState(false);
+  const [newFolderId, setNewFolderId] = useState<number | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const looseCollapsed = useSyncExternalStore(
     subscribeLoose,
@@ -220,12 +222,11 @@ export default function Library({ tracks, folders, folderId }: Props) {
     });
   }
 
-  // Carpeta nueva: una fila con un campo dentro de la propia lista (Enter crea, Esc cancela)
+  // Carpeta nueva (desde <NewFolderRow />). Se recuerda su id para que su fila aparezca con animación.
   function createFolder(name: string) {
-    setCreatingFolder(false);
-    if (!name.trim()) return;
     startTransition(async () => {
-      await newPlaylist(name);
+      const id = await newPlaylist(name);
+      if (id) setNewFolderId(id);
     });
   }
 
@@ -329,40 +330,14 @@ export default function Library({ tracks, folders, folderId }: Props) {
             <p className="text-neutral-600">sin carpetas: se crean al descargar una playlist, o con «+ nueva»</p>
           ) : (
             <ul className="flex flex-col">
-              {creatingFolder && (
-                <li className="animate-unfold border-t border-neutral-900">
-                  <form
-                    // Un solo camino para crear: al perder el foco (onBlur). Enter solo quita el foco;
-                    // Esc vacía el campo y lo quita (vacío = cancelar). Así nunca se crea dos veces.
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      (e.currentTarget.elements.namedItem("name") as HTMLInputElement).blur();
-                    }}
-                    className="flex items-center gap-3 py-2"
-                  >
-                    <input
-                      name="name"
-                      autoFocus
-                      maxLength={100}
-                      placeholder="nombre de la carpeta"
-                      onKeyDown={(e) => {
-                        if (e.key !== "Escape") return;
-                        e.currentTarget.value = "";
-                        e.currentTarget.blur();
-                      }}
-                      // Al salir del campo: si escribiste algo se crea; si está vacío, se cancela
-                      onBlur={(e) => createFolder(e.currentTarget.value)}
-                      className="min-w-0 flex-1 rounded-lg bg-neutral-900 px-3 py-1.5 text-neutral-100 outline-none ring-1 ring-neutral-800 placeholder:text-neutral-600 focus:ring-neutral-600"
-                      aria-label="Nombre de la carpeta nueva"
-                    />
-                    <span className="text-xs text-neutral-600">↵ crear · esc cancelar</span>
-                  </form>
-                </li>
-              )}
+              {creatingFolder && <NewFolderRow onCreate={createFolder} onClosed={() => setCreatingFolder(false)} />}
               {folders.map((f) => {
                 const duration = f.trackIds.reduce((sum, id) => sum + (byId.get(id)?.duration ?? 0), 0);
                 return (
-                  <li key={f.id} className="border-t border-neutral-900">
+                  <li
+                    key={f.id}
+                    className={`border-t border-neutral-900 ${f.id === newFolderId ? "animate-folder-in" : ""}`}
+                  >
                     <Link
                       href={`/library?carpeta=${f.id}`}
                       transitionTypes={["nav-forward"]}

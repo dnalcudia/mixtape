@@ -86,19 +86,39 @@ input[type="checkbox"]:focus-visible {
 .animate-rise {
   animation: rise 320ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-/* Fila nueva que se abre (carpeta nueva) */
-@keyframes unfold {
+/* Fila de carpeta nueva: se abre creciendo desde arriba y se cierra encogiéndose.
+   La salida es más rápida que la entrada: lo que se va no debe hacer esperar. */
+@keyframes folder-in {
   from {
+    max-height: 0;
     opacity: 0;
-    transform: translateY(-4px);
-    clip-path: inset(0 0 100% 0);
+    transform: translateY(-8px) scale(0.98);
   }
   to {
-    clip-path: inset(0 0 0 0);
+    max-height: 72px;
+    opacity: 1;
+    transform: none;
   }
 }
-.animate-unfold {
-  animation: unfold 260ms cubic-bezier(0.32, 0.72, 0, 1);
+@keyframes folder-out {
+  from {
+    max-height: 72px;
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    max-height: 0;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+.animate-folder-in {
+  overflow: clip;
+  animation: folder-in 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.animate-folder-out {
+  overflow: clip;
+  animation: folder-out 220ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 .animate-pop {
   animation: pop 180ms cubic-bezier(0.32, 0.72, 0, 1);
@@ -106,21 +126,9 @@ input[type="checkbox"]:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   .animate-rise,
-  /* Fila nueva que se abre (carpeta nueva) */
-@keyframes unfold {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-    clip-path: inset(0 0 100% 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-.animate-unfold {
-  animation: unfold 260ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-.animate-pop {
+  .animate-pop,
+  .animate-folder-in,
+  .animate-folder-out {
     animation: none;
   }
 }
