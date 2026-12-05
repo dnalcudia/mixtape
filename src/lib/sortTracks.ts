@@ -1,0 +1,37 @@
+// Ordenar canciones por columna, en un sentido o en el otro. Sin efectos: devuelve una lista nueva.
+
+export type SortKey = "added" | "title" | "artist" | "duration";
+export type SortDirection = "asc" | "desc";
+export type Sort = { key: SortKey; direction: SortDirection };
+
+export const DEFAULT_SORT: Sort = { key: "added", direction: "asc" };
+
+type Sortable = { title: string; artist: string; duration: number | null };
+
+// Intl.Collator compara texto como lo haría una persona en español:
+// "Ángel" junto a "angel", "ñ" después de "n", y "Track 2" antes que "Track 10" (numeric).
+const collator = new Intl.Collator("es", { sensitivity: "base", numeric: true });
+
+// "added" = el orden en que llega la lista (la biblioteca: más recientes primero; una carpeta: su orden).
+// Con "desc" se invierte. Si dos canciones empatan, se mantiene su orden original (sort es estable).
+export function sortTracks<T extends Sortable>(tracks: T[], { key, direction }: Sort): T[] {
+  const sign = direction === "asc" ? 1 : -1;
+  if (key === "added") return direction === "asc" ? [...tracks] : [...tracks].reverse();
+  return [...tracks].sort((a, b) => {
+    if (key === "duration") {
+      // Sin duración conocida: siempre al final, en cualquier sentido
+      if (a.duration === null || b.duration === null)
+        return (a.duration === null ? 1 : 0) - (b.duration === null ? 1 : 0);
+      return (a.duration - b.duration) * sign;
+    }
+    return collator.compare(a[key], b[key]) * sign;
+  });
+}
+
+// Lee un orden guardado (texto de localStorage) y lo valida: cualquier cosa rara → orden por defecto.
+export function parseSort(saved: string | null): Sort {
+  const [key, direction] = (saved ?? "").split(":");
+  const keys: SortKey[] = ["added", "title", "artist", "duration"];
+  if (!keys.includes(key as SortKey) || (direction !== "asc" && direction !== "desc")) return DEFAULT_SORT;
+  return { key: key as SortKey, direction };
+}

@@ -18,6 +18,8 @@ import {
 import { usePlayer } from "./PlayerProvider";
 import NewFolderRow from "./NewFolderRow";
 import SelectionBar from "./SelectionBar";
+import SortControl from "./SortControl";
+import { parseSort, sortTracks, type Sort } from "@/lib/sortTracks";
 
 export type LibraryTrack = {
   id: string;
@@ -66,6 +68,19 @@ function setLooseCollapsed(collapsed: boolean) {
   looseListeners.forEach((listener) => listener());
 }
 
+// Orden de la lista ("title:asc"…), también recordado en localStorage. El servidor no lo conoce:
+// pinta el orden por defecto y el navegador aplica el guardado.
+const SORT_KEY = "mixtape:sort";
+const sortListeners = new Set<() => void>();
+function subscribeSort(listener: () => void) {
+  sortListeners.add(listener);
+  return () => sortListeners.delete(listener);
+}
+function saveSort({ key, direction }: Sort) {
+  localStorage.setItem(SORT_KEY, `${key}:${direction}`);
+  sortListeners.forEach((listener) => listener());
+}
+
 export type LibraryFolder = {
   id: number;
   name: string;
@@ -94,6 +109,15 @@ export default function Library({ tracks, folders, folderId }: Props) {
     () => false, // en el servidor
   );
 
+  // Se guarda el texto (un valor simple que no cambia entre lecturas) y se interpreta aquí
+  const sort = parseSort(
+    useSyncExternalStore(
+      subscribeSort,
+      () => localStorage.getItem(SORT_KEY),
+      () => null,
+    ),
+  );
+
   const byId = new Map(tracks.map((t) => [t.id, t]));
   const folder = folderId === null ? null : (folders.find((f) => f.id === folderId) ?? null);
   // Canciones que no están en ninguna carpeta
@@ -105,7 +129,8 @@ export default function Library({ tracks, folders, folderId }: Props) {
   const q = normalize(query.trim());
   const matches = (t: LibraryTrack) => normalize(`${t.title} ${t.artist}`).includes(q);
   const base = folder ? folder.trackIds.flatMap((id) => byId.get(id) ?? []) : q ? tracks : loose;
-  const visible = q ? base.filter(matches) : base;
+  // Lo que se ve, ya ordenado: "reproducir", "aleatorio" y "todas" usan este mismo orden
+  const visible = sortTracks(q ? base.filter(matches) : base, sort);
   const showFolders = !folder && !q;
 
   // Canciones con el mismo título y artista que otra (para poder limpiar duplicados)
@@ -393,6 +418,9 @@ export default function Library({ tracks, folders, folderId }: Props) {
           inert={collapsed} // plegada: no se puede llegar a ella con el tabulador
         >
           <div className="flex flex-col gap-4">
+            {visible.length > 1 && (
+              <SortControl sort={sort} addedLabel={folder ? "carpeta" : "añadidas"} onChange={saveSort} />
+            )}
             <div className="flex items-baseline justify-between gap-4">
               <label className="flex items-center gap-3 tabular-nums text-neutral-500">
                 <input
