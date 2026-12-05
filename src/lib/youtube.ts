@@ -1,6 +1,7 @@
 // Habla con yt-dlp. Solo se ejecuta en el servidor.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { cleanTrack } from "./cleanTitle";
 import type { Track, UrlInfo } from "./types";
 
 const execFileAsync = promisify(execFile);
@@ -53,11 +54,17 @@ type YtDlpEntry = {
 };
 
 function toTrack(e: YtDlpEntry): Track {
+  const { title, artist } = cleanTrack({
+    title: e.title,
+    artist: e.artist ?? e.creator ?? cleanChannel(e.channel ?? e.uploader),
+    track: e.track,
+  });
   return {
     id: e.id,
     url: e.webpage_url ?? e.url ?? `https://www.youtube.com/watch?v=${e.id}`,
-    title: e.track ?? e.title,
-    artist: e.artist ?? e.creator ?? cleanChannel(e.channel ?? e.uploader),
+    title,
+    originalTitle: e.title,
+    artist,
     duration: e.duration ?? null,
   };
 }
