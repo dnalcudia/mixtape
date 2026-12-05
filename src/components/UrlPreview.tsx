@@ -120,6 +120,12 @@ export default function UrlPreview() {
                     className="truncate bg-transparent text-sm text-neutral-500 outline-none"
                     aria-label="Artista"
                   />
+                  {/* Título original de YouTube, por si la limpieza se equivocó */}
+                  {row.originalTitle !== row.title && (
+                    <span className="truncate text-xs text-neutral-400" title={row.originalTitle}>
+                      YouTube: {row.originalTitle}
+                    </span>
+                  )}
                 </div>
                 <span className="font-mono text-sm text-neutral-500">
                   {formatDuration(row.duration)}

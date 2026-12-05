@@ -30,9 +30,15 @@ Requisitos del sistema: `brew install yt-dlp ffmpeg`.
 
 ## Reglas de título
 - Si YouTube da el nombre de la pista (`track`), se usa ese.
-- Se quitan paréntesis o corchetes con "ruido": official, oficial, video, lyric(s), letra, audio, visualizer, HD, 4K, MV, live…
+- Se quitan paréntesis o corchetes con "ruido": official, oficial, video, lyric(s), letra, audio, visualizer, HD, 4K, MV, remastered, formatos (MP3, FLAC, 320kbps…)…
+- Si un paréntesis mezcla ruido y algo útil, queda lo útil: "(Official Remix Video)" → "(Remix)".
+- Se conservan las versiones: "(En Vivo)", "(Remix)", "(Acústico)".
+- Se quitan emojis, hashtags y trozos tras "|" que son ruido.
 - Se quita el artista: "Artista - Canción" o "Canción - Artista" → "Canción".
 - Se conserva "(feat. X)".
+- Si el título nombra más artistas que el canal, se usan esos (colaboraciones).
+- Se guarda también el título original de YouTube.
+- Implementación: `src/lib/cleanTitle.ts`, con tests en `cleanTitle.test.ts` (`npm test`).
 - Referencia: función `limpiar_titulo` de `~/.local/bin/musica`.
 
 ## Datos por canción
@@ -45,9 +51,9 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 - Normalización opcional: `ffmpeg -af loudnorm`.
 
 ## Fases
-1. **Setup**: proyecto, estructura, comprobación de yt-dlp y ffmpeg. ← actual
-2. **Vista previa**: URL o búsqueda → info con `yt-dlp -J`.
-3. **Limpieza de títulos** en TypeScript, con tests.
+1. **Setup**: proyecto, estructura, comprobación de yt-dlp y ffmpeg. ✓
+2. **Vista previa**: URL o búsqueda → info con `yt-dlp -J`. ✓
+3. **Limpieza de títulos** en TypeScript, con tests. ✓
 4. **Descarga + cola** con progreso (SSE).
 5. **Biblioteca** en SQLite.
 6. **Exportar** a USB / iPod.

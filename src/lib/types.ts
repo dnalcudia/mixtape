@@ -4,7 +4,8 @@
 export type Track = {
   id: string; // id del video de YouTube, p. ej. "qAbc6BpPghQ"
   url: string;
-  title: string; // título tal cual viene de YouTube (la limpieza llega en la fase 3)
+  title: string; // título limpio ("mezcal")
+  originalTitle: string; // título tal cual viene de YouTube
   artist: string;
   duration: number | null; // en segundos
 };
