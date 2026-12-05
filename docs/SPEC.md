@@ -60,7 +60,11 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 ## Formatos de exportación
 - **MP3** (USB del coche): ID3v2.3, nombres de archivo seguros para FAT32, prefijo numérico para el orden, `.m3u` por playlist.
 - **M4A/AAC** (iPod nano): se exporta a una carpeta y se sincroniza con Finder.
-- Normalización opcional: `ffmpeg -af loudnorm`.
+- Normalización (activada por defecto): segunda pasada de `loudnorm` en modo lineal con las mediciones guardadas → −14 LUFS, pico −1 dBTP.
+- MP3: VBR V0 (~270 kbps), 44.1 kHz. M4A: AAC 256 kbps con el codificador de Apple (`aac_at`), 44.1 kHz.
+- Etiquetas: título, artista, álbum = nombre del mix, álbum de varios artistas, n.º de pista, compilación.
+- Destinos: carpeta local `data/exports` o cualquier unidad escribible en `/Volumes`. El navegador elige un id; nunca envía una ruta.
+- Implementación: `src/lib/exportFormat.ts` (reglas, con tests) y `src/lib/exporter.ts`; progreso por NDJSON en `POST /api/export`.
 
 ## Fases
 1. **Setup**: proyecto, estructura, comprobación de yt-dlp y ffmpeg. ✓
@@ -68,7 +72,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 3. **Limpieza de títulos** en TypeScript, con tests. ✓
 4. **Descarga + cola** con progreso (SSE). ✓
 5. **Biblioteca** en SQLite. ✓
-6. **Exportar** a USB / iPod.
+6. **Exportar** a USB / iPod. ✓
 7. **Extras**: búsqueda por texto, normalización.
 
 Convenciones: código en inglés; interfaz, comentarios y documentación en español (ver `CLAUDE.md`).

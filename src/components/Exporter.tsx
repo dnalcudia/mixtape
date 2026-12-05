@@ -1,0 +1,265 @@
+"use client";
+// Pantalla de exportación: elegir canciones, formato y destino, y ver el progreso.
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { estimateBytes, type ExportFormat } from "@/lib/exportFormat";
+import type { Destination, ExportEvent } from "@/lib/exporter"; // solo tipos: no arrastra código de servidor
+import { revealFolder } from "@/app/export/actions";
+
+type ExportTrack = { id: string; title: string; artist: string; duration: number | null };
+
+type Progress =
+  | { state: "idle" }
+  | { state: "running"; done: number; total: number; title: string; folder?: string }
+  | { state: "done"; total: number; folder: string }
+  | { state: "error"; message: string };
+
+const FORMATS: { value: ExportFormat; label: string; hint: string }[] = [
+  { value: "mp3", label: "mp3", hint: "usb · coche" },
+  { value: "m4a", label: "m4a", hint: "ipod" },
+];
+
+function normalize(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+function formatDuration(seconds: number | null): string {
+  if (seconds == null) return "–";
+  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+}
+
+function formatSize(bytes: number): string {
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
+}
+
+export default function Exporter({ tracks, destinations }: { tracks: ExportTrack[]; destinations: Destination[] }) {
+  const router = useRouter();
+  const [name, setName] = useState("mixtape");
+  const [format, setFormat] = useState<ExportFormat>("mp3");
+  // Si hay un USB conectado, se propone como destino
+  const [destinationId, setDestinationId] = useState(destinations.find((d) => d.id !== "local")?.id ?? "local");
+  const [normalizeVolume, setNormalizeVolume] = useState(true);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(tracks.map((t) => t.id)));
+  const [query, setQuery] = useState("");
+  const [progress, setProgress] = useState<Progress>({ state: "idle" });
+
+  const destination = destinations.find((d) => d.id === destinationId) ?? destinations[0];
+  const q = normalize(query.trim());
+  const visible = q ? tracks.filter((t) => normalize(`${t.title} ${t.artist}`).includes(q)) : tracks;
+  // El orden de exportación es el de la lista
+  const chosen = tracks.filter((t) => selected.has(t.id));
+  const totalSeconds = chosen.reduce((sum, t) => sum + (t.duration ?? 0), 0);
+  const estimated = estimateBytes(totalSeconds, format);
+  const tooBig = estimated > destination.free;
+  const running = progress.state === "running";
+
+  function toggle(id: string, on: boolean) {
+    setSelected((current) => {
+      const next = new Set(current); // nuevo Set: el estado de React no se modifica en el sitio
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async function handleExport() {
+    setProgress({ state: "running", done: 0, total: chosen.length, title: "" });
+
+    const response = await fetch("/api/export", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ids: chosen.map((t) => t.id),
+        name,
+        format,
+        destination: destination.id,
+        normalize: normalizeVolume,
+      }),
+    });
+
+    if (!response.ok || !response.body) {
+      const data = await response.json().catch(() => ({ error: "Error inesperado." }));
+      setProgress({ state: "error", message: data.error });
+      return;
+    }
+
+    // Leer la respuesta a trozos: cada línea completa es un evento JSON
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let folder = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines.filter(Boolean)) {
+        const event: ExportEvent = JSON.parse(line);
+        if (event.type === "start") folder = event.folder;
+        if (event.type === "progress") setProgress({ state: "running", ...event, folder });
+        if (event.type === "done") setProgress({ state: "done", total: event.total, folder: event.folder });
+        if (event.type === "error") setProgress({ state: "error", message: event.message });
+      }
+    }
+    router.refresh(); // actualiza el espacio libre del destino
+  }
+
+  if (tracks.length === 0) {
+    return <p className="text-neutral-600">la biblioteca está vacía: descarga algo primero</p>;
+  }
+
+  return (
+    <section className="flex flex-col gap-10">
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="nombre del mix"
+        className="border-b border-neutral-800 bg-transparent py-3 outline-none placeholder:text-neutral-600 focus:border-neutral-500"
+        aria-label="Nombre del mix"
+      />
+
+      {/* Opciones */}
+      <div className="flex flex-col gap-3 text-neutral-500">
+        <div className="flex items-baseline gap-6">
+          <span className="w-20 text-neutral-600">formato</span>
+          {FORMATS.map((f) => (
+            <button
+              key={f.value}
+              onClick={() => setFormat(f.value)}
+              className={format === f.value ? "text-neutral-100" : "hover:text-neutral-300"}
+            >
+              {f.label} <span className="text-neutral-600">· {f.hint}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-baseline gap-6">
+          <span className="w-20 text-neutral-600">destino</span>
+          <select
+            value={destination.id}
+            onChange={(e) => setDestinationId(e.target.value)}
+            className="bg-transparent text-neutral-100 outline-none"
+            aria-label="Destino"
+          >
+            {destinations.map((d) => (
+              <option key={d.id} value={d.id} className="bg-neutral-900">
+                {d.label} — {formatSize(d.free)} libres
+              </option>
+            ))}
+          </select>
+          {/* Vuelve a pedir la página al servidor: detecta un USB recién conectado */}
+          <button onClick={() => router.refresh()} className="text-neutral-600 hover:text-neutral-300">
+            actualizar
+          </button>
+        </div>
+
+        <label className="flex w-fit cursor-pointer items-baseline gap-6">
+          <span className="w-20 text-neutral-600">volumen</span>
+          <span className="flex items-center gap-3">
+            <input
+              type="checkbox"
+              checked={normalizeVolume}
+              onChange={(e) => setNormalizeVolume(e.target.checked)}
+              className="accent-neutral-200"
+            />
+            <span className={normalizeVolume ? "text-neutral-100" : ""}>igualar a −14 LUFS</span>
+          </span>
+        </label>
+      </div>
+
+      {/* Canciones */}
+      <div className="flex flex-col gap-4">
+        <div className="flex items-baseline justify-between gap-4 text-neutral-500">
+          <label className="flex cursor-pointer items-center gap-3 hover:text-neutral-300">
+            <input
+              type="checkbox"
+              checked={chosen.length === tracks.length}
+              onChange={(e) => setSelected(new Set(e.target.checked ? tracks.map((t) => t.id) : []))}
+              className="accent-neutral-200"
+            />
+            todas
+          </label>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="buscar"
+            className="w-40 bg-transparent text-right outline-none placeholder:text-neutral-600"
+            aria-label="Buscar canciones"
+          />
+        </div>
+
+        <ul className="flex flex-col">
+          {visible.map((track) => (
+            <li key={track.id} className={`border-t border-neutral-900 ${selected.has(track.id) ? "" : "opacity-40"}`}>
+              <label className="flex cursor-pointer items-center gap-3 py-2.5">
+                <input
+                  type="checkbox"
+                  checked={selected.has(track.id)}
+                  onChange={(e) => toggle(track.id, e.target.checked)}
+                  className="accent-neutral-200"
+                />
+                <span className="min-w-0 flex-1 truncate text-neutral-100">
+                  {track.title} <span className="text-neutral-500">· {track.artist}</span>
+                </span>
+                <span className="tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {/* Resumen y acción */}
+      <div className="flex flex-col gap-4 border-t border-neutral-900 pt-4">
+        <div className="flex items-baseline justify-between gap-4">
+          <span className={`tabular-nums ${tooBig ? "text-red-400" : "text-neutral-500"}`}>
+            {chosen.length} {chosen.length === 1 ? "canción" : "canciones"} · ~{formatSize(estimated)} de{" "}
+            {formatSize(destination.free)} libres
+          </span>
+          <button
+            onClick={handleExport}
+            disabled={chosen.length === 0 || tooBig || running}
+            className="text-neutral-200 hover:text-white disabled:text-neutral-600"
+          >
+            {running ? "exportando…" : "exportar →"}
+          </button>
+        </div>
+
+        {progress.state === "running" && (
+          <div className="flex flex-col gap-2 text-neutral-500">
+            <span className="truncate tabular-nums">
+              {progress.done}/{progress.total} {progress.title && `· ${progress.title}`}
+            </span>
+            <span className="h-px bg-neutral-800">
+              <span
+                className="block h-px bg-neutral-300 transition-all"
+                style={{ width: `${(progress.done / progress.total) * 100}%` }}
+              />
+            </span>
+          </div>
+        )}
+
+        {progress.state === "done" && (
+          <div className="flex flex-col gap-2 text-neutral-500">
+            <span>
+              listo · {progress.total} {progress.total === 1 ? "canción" : "canciones"} en{" "}
+              <span className="text-neutral-300">{progress.folder}</span>
+            </span>
+            {format === "m4a" && (
+              <span className="text-neutral-600">
+                para el ipod: arrastra la carpeta a la app música y sincroniza desde finder
+              </span>
+            )}
+            <button onClick={() => revealFolder(progress.folder)} className="w-fit hover:text-neutral-300">
+              abrir en finder →
+            </button>
+          </div>
+        )}
+
+        {progress.state === "error" && <span className="text-red-400">{progress.message}</span>}
+      </div>
+    </section>
+  );
+}
