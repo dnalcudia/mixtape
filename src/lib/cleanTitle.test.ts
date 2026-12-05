@@ -72,6 +72,37 @@ describe("cleanTrack: artistas", () => {
     });
   });
 
+  it("si el canal no es el artista (resubidas), toma el artista del título", () => {
+    expect(clean("Peso Pluma & Tito Double P - Mezcal | Letra / Lyrics", "Galaxy Lyrics")).toEqual({
+      title: "Mezcal",
+      artist: "Peso Pluma & Tito Double P",
+    });
+  });
+
+  it("con un canal desconocido, el lado con varios artistas es el artista aunque vaya a la derecha", () => {
+    expect(clean("Mezcal – Peso Pluma & Tito Double P", "Yon Music de Las 3R")).toEqual({
+      title: "Mezcal",
+      artist: "Peso Pluma & Tito Double P",
+    });
+  });
+
+  it("varios guiones: descarta los huecos, el sello y el año", () => {
+    expect(
+      clean("Ella Baila Sola - (Video Oficial) - Eslabon Armado y Peso Pluma - DEL Records 2023", "DEL Records"),
+    ).toEqual({ title: "Ella Baila Sola", artist: "Eslabon Armado y Peso Pluma" });
+  });
+
+  it("quita el ruido sin paréntesis al final", () => {
+    expect(clean("Ella Baila Sola - Eslabon Armado ft Peso Pluma   Letra Completa", "Letras HD")).toEqual({
+      title: "Ella Baila Sola",
+      artist: "Eslabon Armado ft Peso Pluma",
+    });
+  });
+
+  it("conserva un tercer trozo que es parte del título", () => {
+    expect(clean("Peso Pluma - Lady Gaga - Remix", "Peso Pluma").title).toBe("Lady Gaga - Remix");
+  });
+
   it("mantiene el artista dado si ya trae los mismos o más nombres", () => {
     expect(
       clean("mezcal - Peso Pluma & Tito Double P (Lyric Video)", "Peso Pluma, Tito Double P").artist,

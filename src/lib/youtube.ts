@@ -70,43 +70,72 @@ function toTrack(e: YtDlpEntry): Track {
 }
 
 const UNAVAILABLE_TITLES = ["[Private video]", "[Deleted video]"];
+const PAGE_SIZE = 10;
+export const MAX_SEARCH_PAGES = 10; // hasta 100 resultados
 
-// Pide a yt-dlp la información de una URL, sin descargar nada.
-export async function fetchInfo(text: string): Promise<UrlInfo> {
-  const url = parseYoutubeUrl(text);
-  const playlist = isPlaylist(url);
-
-  const args = [
-    "-J", // imprime toda la info en JSON
-    "--no-warnings",
-    // playlist: modo rápido (no abre cada video); canción: ignora el &list= de la URL
-    playlist ? "--flat-playlist" : "--no-playlist",
-    url.toString(),
-  ];
-
-  let stdout: string;
+// Ejecuta yt-dlp y devuelve su JSON. `notFound` es el mensaje si el contenido no existe o es privado.
+async function runYtDlp(args: string[], notFound: string): Promise<YtDlpEntry> {
   try {
-    ({ stdout } = await execFileAsync("yt-dlp", args, {
+    const { stdout } = await execFileAsync("yt-dlp", ["-J", "--no-warnings", ...args], {
       maxBuffer: 64 * 1024 * 1024, // el JSON de una canción pesa ~1 MB por la lista de formatos
       timeout: 60_000,
-    }));
+    });
+    return JSON.parse(stdout);
   } catch (err) {
     const stderr = (err as { stderr?: string }).stderr ?? "";
-    if (/private|unavailable|not available/i.test(stderr)) {
-      throw new YoutubeError("El video o la playlist es privado o no está disponible.");
-    }
-    throw new YoutubeError("yt-dlp no pudo leer ese enlace.");
+    if (/private|unavailable|not available/i.test(stderr)) throw new YoutubeError(notFound);
+    throw new YoutubeError("yt-dlp no pudo leer eso.");
   }
+}
 
-  const data: YtDlpEntry = JSON.parse(stdout);
+function playlistTracks(data: YtDlpEntry): Track[] {
+  return (data.entries ?? []).filter((e) => e?.id && !UNAVAILABLE_TITLES.includes(e.title)).map(toTrack);
+}
+
+// ¿Es un enlace o texto para buscar?
+function looksLikeUrl(text: string): boolean {
+  return /^https?:\/\//i.test(text) || /(^|\.)(youtube\.com|youtu\.be)\//i.test(text);
+}
+
+// Punto de entrada: un enlace (canción o playlist) o un texto ("artista canción").
+export async function fetchInfo(input: string, page = 1): Promise<UrlInfo> {
+  const text = input.trim();
+  return looksLikeUrl(text) ? fetchUrlInfo(text) : searchTracks(text, page);
+}
+
+// Información de un enlace, sin descargar nada.
+async function fetchUrlInfo(text: string): Promise<UrlInfo> {
+  const url = parseYoutubeUrl(text.startsWith("http") ? text : `https://${text}`);
+  const playlist = isPlaylist(url);
+
+  const data = await runYtDlp(
+    // playlist: modo rápido (no abre cada video); canción: ignora el &list= de la URL
+    [playlist ? "--flat-playlist" : "--no-playlist", url.toString()],
+    "El video o la playlist es privado o no está disponible.",
+  );
 
   if (data._type === "playlist") {
-    const tracks = (data.entries ?? [])
-      .filter((e) => e?.id && !UNAVAILABLE_TITLES.includes(e.title))
-      .map(toTrack);
-    return { kind: "playlist", title: data.title, tracks };
+    return { kind: "playlist", title: data.title, tracks: playlistTracks(data) };
   }
-
   const track = toTrack(data);
   return { kind: "track", title: track.title, tracks: [track] };
+}
+
+// Búsqueda en YouTube. "ytsearch20:texto" es una "playlist" virtual de yt-dlp con los 20 primeros resultados;
+// --playlist-items 11:20 se queda con la página 2.
+async function searchTracks(query: string, page: number): Promise<UrlInfo> {
+  if (query.length < 2) throw new YoutubeError("Escribe al menos 2 letras.");
+  const clean = query.slice(0, 200);
+
+  const first = (page - 1) * PAGE_SIZE + 1;
+  const last = page * PAGE_SIZE;
+  const data = await runYtDlp(
+    ["--flat-playlist", "--playlist-items", `${first}:${last}`, `ytsearch${last}:${clean}`],
+    "Sin resultados.",
+  );
+  const found = data.entries?.length ?? 0;
+  // Sin duración suelen ser directos o canales: no sirven como canción
+  const tracks = playlistTracks(data).filter((t) => t.duration);
+  if (tracks.length === 0) throw new YoutubeError(page > 1 ? "No hay más resultados." : "Sin resultados.");
+  return { kind: "search", title: clean, tracks, page, hasMore: found === PAGE_SIZE && page < MAX_SEARCH_PAGES };
 }

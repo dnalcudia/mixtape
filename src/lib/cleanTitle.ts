@@ -20,8 +20,16 @@ const NOISE =
 const CONNECTORS = /(^|\s)(?:con|with|and|y|w\/)(?=\s|$)/giu;
 
 const BRACKETS = /\s*([(\[{])([^)\]}]*)([)\]}])/gu;
-const DASH = /\s+[-–—]\s+/u; // " - ", " – " o " — " con espacios (no parte "Jay-Z")
+// Guion separador con espacio al menos a un lado: " - ", " – ", "- " (no parte "Jay-Z" ni "7-3")
+const DASH = /\s*[-–—]\s+|\s+[-–—]\s*/u;
 const PIPE = /\s+\|\s+/u;
+
+// Trozos que son el sello o el año, no la canción ni el artista: "DEL Records 2023", "2023"
+const LABEL = /\b(?:records|entertainment|music group|studios?|productions?)\b|^\(?(?:19|20)\d{2}\)?$/iu;
+
+// Ruido sin paréntesis al final de un trozo: "… Letra Completa", "… Official Video"
+const TRAILING_NOISE =
+  /\s+(?:(?:con\s+)?letras?(?:\s+completa)?|lyrics?|(?:video|audio)\s+oficial|official\s+(?:music\s+)?(?:video|audio))$/iu;
 
 // "Ráuw  Alejandro" → "rauw alejandro": sin acentos, en minúsculas.
 function normalize(text: string): string {
@@ -71,6 +79,12 @@ function splitArtists(text: string): string[] {
     .filter(Boolean);
 }
 
+// "Peso Pluma & Tito Double P", "A, B", "A x B", "A feat. B": parece una lista de artistas.
+// ("y"/"and" no cuentan: son muy comunes en nombres de canciones.)
+function looksLikeArtists(text: string): boolean {
+  return /,|\s(?:&|x|feat\.?|ft\.?)\s/i.test(text);
+}
+
 // ¿Este trozo del título menciona al artista?
 function mentionsArtist(side: string, artist: string): boolean {
   const main = normalize(splitArtists(artist)[0] ?? "");
@@ -105,27 +119,41 @@ export function cleanTrack({ title, artist, track }: RawTrack): CleanTrack {
   text = cleanBrackets(text);
 
   // Separar "Artista - Canción" / "Canción - Artista"
+  // Se trocea por los guiones y se descartan los trozos vacíos, de solo ruido o del sello/año:
+  // "Canción - (Video Oficial) - Artista - DEL Records 2023" → ["Canción", "Artista"]
   let artistSide: string | null = null;
-  const dash = text.match(DASH);
-  if (dash?.index !== undefined) {
-    const left = text.slice(0, dash.index);
-    const right = text.slice(dash.index + dash[0].length);
+  let channelIsArtist = true; // ¿el canal coincide con algún trozo del título?
+  const segments = text
+    .split(DASH)
+    .map((s) => s.replace(TRAILING_NOISE, "").trim())
+    .filter((s) => hasLettersOrDigits(s) && !isNoiseOnly(s) && !LABEL.test(s));
 
-    if (isNoiseOnly(right)) text = left;
-    else if (isNoiseOnly(left)) text = right;
-    else if (mentionsArtist(left, artist)) [artistSide, text] = [left, right];
-    else if (mentionsArtist(right, artist)) [artistSide, text] = [right, left];
-    else [artistSide, text] = [left, right]; // convención habitual: "Artista - Canción"
+  if (segments.length === 1) {
+    text = segments[0];
+  } else if (segments.length > 1) {
+    let index = segments.findIndex((s) => mentionsArtist(s, artist));
+    if (index === -1) {
+      // El canal no aparece en el título: probablemente es una resubida ("Galaxy Lyrics").
+      channelIsArtist = false;
+      // El artista es el trozo con pinta de lista de artistas ("&", ",", "feat."); si no hay,
+      // uno con "y"/"and"; si tampoco, la convención habitual: "Artista - Canción".
+      index = segments.findIndex(looksLikeArtists);
+      if (index === -1) index = segments.findIndex((s) => /\s(?:y|and)\s/i.test(s));
+      if (index === -1) index = 0;
+    }
+    artistSide = segments[index];
+    text = segments.filter((_, i) => i !== index).join(" - "); // el resto es el título
   }
 
   const cleanTitle = tidy(cleanBrackets(text)) || title.trim();
 
-  // Si el título nombra más artistas que el canal (colaboraciones), se usan esos.
   let cleanArtist = artist.trim();
   if (artistSide) {
     const fromTitle = tidy(cleanBrackets(artistSide));
     const titleHasMore = splitArtists(fromTitle).length > splitArtists(cleanArtist).length;
-    if (!cleanArtist || (titleHasMore && mentionsArtist(fromTitle, cleanArtist))) {
+    // Se usa el artista del título si el canal no es el artista,
+    // o si el título nombra más artistas que el canal (colaboraciones).
+    if (!cleanArtist || !channelIsArtist || (titleHasMore && mentionsArtist(fromTitle, cleanArtist))) {
       cleanArtist = fromTitle;
     }
   }

@@ -41,7 +41,9 @@ El servidor escucha solo en `127.0.0.1` (`next dev -H 127.0.0.1`): nadie en la r
 - Se quitan emojis, hashtags y trozos tras "|" que son ruido.
 - Se quita el artista: "Artista - Canción" o "Canción - Artista" → "Canción".
 - Se conserva "(feat. X)".
+- Con varios guiones se trocea el título y se descartan los trozos vacíos, de ruido o de sello/año ("DEL Records 2023"); también el ruido sin paréntesis al final ("Letra Completa").
 - Si el título nombra más artistas que el canal, se usan esos (colaboraciones).
+- Si el canal no aparece en el título (resubidas como "Galaxy Lyrics"), el artista sale del título; se elige el lado que parece lista de artistas (`&`, `,`, `x`, `feat.`).
 - Se guarda también el título original de YouTube.
 - Implementación: `src/lib/cleanTitle.ts`, con tests en `cleanTitle.test.ts` (`npm test`).
 - Referencia: función `limpiar_titulo` de `~/.local/bin/musica`.
@@ -49,6 +51,14 @@ El servidor escucha solo en `127.0.0.1` (`next dev -H 127.0.0.1`): nadie en la r
 ## Datos por canción
 id de YouTube, título, artista, álbum (opcional), año (opcional), duración, ruta del audio original, fecha de descarga.
 **Sin portada.**
+
+## Búsqueda
+- El campo acepta un enlace o un texto. Un texto busca en YouTube (`ytsearch10:`), ~1.5 s, 10 resultados.
+- En una búsqueda no se marca ninguna canción por defecto.
+- Resultados paginados de 10 en 10 (hasta 10 páginas): `ytsearchN:` + `--playlist-items`. Las páginas cargadas se recuerdan y lo elegido se conserva entre páginas.
+- Las playlists llegan enteras y se dividen en páginas de 25 en el navegador ("página 2 de 12"). En una playlist, "todas" marca la lista entera; en una búsqueda, solo la página actual.
+- "quitar" borra los resultados y el campo.
+- Se descartó la búsqueda de YouTube Music: títulos más limpios, pero ~20 s y mezcla compositores con artistas.
 
 ## Descarga y volumen
 - Se descarga el mejor audio de YouTube **sin convertir** (normalmente Opus ~160 kbps) en `data/audio/<id>.<ext>`.
@@ -73,7 +83,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 4. **Descarga + cola** con progreso (SSE). ✓
 5. **Biblioteca** en SQLite. ✓
 6. **Exportar** a USB / iPod. ✓
-7. **Extras**: búsqueda por texto, normalización.
+7. **Extras**: búsqueda por texto, normalización. ✓
 
 Convenciones: código en inglés; interfaz, comentarios y documentación en español (ver `CLAUDE.md`).
 
