@@ -17,6 +17,10 @@ Uso personal: sin servidor público, sin cuentas de usuario.
   una por playlist/USB, e incrustadas solo al exportar.
 - Tarjeta de regalo, empaquetar como app de escritorio.
 
+## Diseño
+Extremadamente minimalista y siempre en modo oscuro: fondo casi negro, una sola fuente (Geist), texto pequeño,
+separadores de 1 px y color solo para estados (errores). Sin tarjetas, degradados, sombras ni titulares grandes.
+
 ## Stack
 | Pieza | Tecnología |
 |---|---|
