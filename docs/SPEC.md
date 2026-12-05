@@ -67,6 +67,14 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 - Cola en memoria, 2 descargas simultáneas, progreso por SSE; se saltan las canciones ya descargadas (por id).
 - En la vista previa, las canciones con el mismo título y artista se marcan como duplicadas y quedan desmarcadas.
 
+## Reproducción (biblioteca)
+- ▶ en cada fila y barra fija abajo: anterior / pausa / siguiente, salto con clic en la línea de progreso, cerrar.
+- "▶ reproducir" y "aleatorio" sobre la lista: crean una cola con lo visible (una foto: buscar después no la cambia). La barra muestra "3 de 45".
+- Aleatorio (baraja de Fisher-Yates): activarlo baraja todo menos la actual; desactivarlo vuelve al orden de la lista.
+- "Anterior" pasados 3 s vuelve al principio de la canción. Teclado: espacio, Mayús+→ / Mayús+←; teclas multimedia del Mac vía Media Session.
+- Se escucha al volumen igualado (−14 LUFS) bajando `audio.volume`; las canciones más suaves que −14 suenan tal cual (el navegador no sube de 1).
+- `GET /api/tracks/[id]/audio` sirve el original con soporte de `Range` (saltos sin descargar todo). Con `?format=mp3` convierte al vuelo para navegadores sin Opus.
+
 ## Formatos de exportación
 - **MP3** (USB del coche): ID3v2.3, nombres de archivo seguros para FAT32, prefijo numérico para el orden, `.m3u` por playlist.
 - **M4A/AAC** (iPod nano): se exporta a una carpeta y se sincroniza con Finder.
