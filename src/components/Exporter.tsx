@@ -139,17 +139,75 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
 
   return (
     <section className="flex flex-col gap-10">
-      <input
-        value={name}
-        onChange={(e) => {
-          setName(e.target.value);
-          setNameEdited(e.target.value.trim() !== "");
-        }}
-        placeholder="nombre del mix"
-        data-own-focus
-        className="border-b border-neutral-800 bg-transparent py-3 outline-none placeholder:text-neutral-600 focus:border-neutral-500"
-        aria-label="Nombre del mix"
-      />
+      {/* Cabecera: nombre del mix y, en la misma línea, la acción (como "ver" al descargar) */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-baseline gap-4 border-b border-neutral-800 focus-within:border-neutral-500">
+          <input
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setNameEdited(e.target.value.trim() !== "");
+            }}
+            placeholder="nombre del mix"
+            data-own-focus
+            className="min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-neutral-600"
+            aria-label="Nombre del mix"
+          />
+          {running ? (
+            <span className="shrink-0 text-neutral-500">exportando…</span>
+          ) : (
+            chosen.length > 0 && (
+              <button
+                onClick={handleExport}
+                disabled={tooBig}
+                className="shrink-0 tabular-nums text-neutral-100 transition-colors hover:text-white disabled:text-neutral-600"
+              >
+                exportar {chosen.length} · ~{formatSize(estimated)} →
+              </button>
+            )
+          )}
+        </div>
+
+        {/* Solo si hace falta: no cabe, progreso, listo o error */}
+        {tooBig && (
+          <span className="text-xs text-red-400">
+            no cabe: ~{formatSize(estimated)} y en el destino quedan {formatSize(destination.free)}
+          </span>
+        )}
+
+        {progress.state === "running" && (
+          <div className="flex flex-col gap-2 text-neutral-500">
+            <span className="truncate tabular-nums">
+              {progress.done}/{progress.total} {progress.title && `· ${progress.title}`}
+            </span>
+            <span className="h-px bg-neutral-800">
+              <span
+                className="block h-px bg-neutral-300 transition-all"
+                style={{ width: `${(progress.done / progress.total) * 100}%` }}
+              />
+            </span>
+          </div>
+        )}
+
+        {progress.state === "done" && (
+          <div className="flex flex-col gap-2 text-neutral-500">
+            <span>
+              listo · {progress.total} {progress.total === 1 ? "canción" : "canciones"} en{" "}
+              <span className="text-neutral-300">{progress.folder}</span>
+            </span>
+            {format === "m4a" && (
+              <span className="text-neutral-600">
+                para el ipod: arrastra la carpeta a la app música y sincroniza desde finder
+              </span>
+            )}
+            <button onClick={() => revealFolder(progress.folder)} className="w-fit hover:text-neutral-300">
+              abrir en finder →
+            </button>
+          </div>
+        )}
+
+        {progress.state === "error" && <span className="text-red-400">{progress.message}</span>}
+      </div>
 
       {/* Opciones */}
       <div className="flex flex-col gap-3 text-neutral-500">
@@ -253,56 +311,6 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
             </li>
           ))}
         </ul>
-      </div>
-
-      {/* Resumen y acción */}
-      <div className="flex flex-col gap-4 border-t border-neutral-900 pt-4">
-        <div className="flex items-baseline justify-between gap-4">
-          <span className={`tabular-nums ${tooBig ? "text-red-400" : "text-neutral-500"}`}>
-            {chosen.length} {chosen.length === 1 ? "canción" : "canciones"} · ~{formatSize(estimated)} de{" "}
-            {formatSize(destination.free)} libres
-          </span>
-          <button
-            onClick={handleExport}
-            disabled={chosen.length === 0 || tooBig || running}
-            className="text-neutral-200 hover:text-white disabled:text-neutral-600"
-          >
-            {running ? "exportando…" : "exportar →"}
-          </button>
-        </div>
-
-        {progress.state === "running" && (
-          <div className="flex flex-col gap-2 text-neutral-500">
-            <span className="truncate tabular-nums">
-              {progress.done}/{progress.total} {progress.title && `· ${progress.title}`}
-            </span>
-            <span className="h-px bg-neutral-800">
-              <span
-                className="block h-px bg-neutral-300 transition-all"
-                style={{ width: `${(progress.done / progress.total) * 100}%` }}
-              />
-            </span>
-          </div>
-        )}
-
-        {progress.state === "done" && (
-          <div className="flex flex-col gap-2 text-neutral-500">
-            <span>
-              listo · {progress.total} {progress.total === 1 ? "canción" : "canciones"} en{" "}
-              <span className="text-neutral-300">{progress.folder}</span>
-            </span>
-            {format === "m4a" && (
-              <span className="text-neutral-600">
-                para el ipod: arrastra la carpeta a la app música y sincroniza desde finder
-              </span>
-            )}
-            <button onClick={() => revealFolder(progress.folder)} className="w-fit hover:text-neutral-300">
-              abrir en finder →
-            </button>
-          </div>
-        )}
-
-        {progress.state === "error" && <span className="text-red-400">{progress.message}</span>}
       </div>
     </section>
   );

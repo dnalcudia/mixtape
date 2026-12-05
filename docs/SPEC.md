@@ -61,7 +61,8 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 - Resultados paginados de 10 en 10 (hasta 10 páginas): `ytsearchN:` + `--playlist-items`. Las páginas cargadas se recuerdan y lo elegido se conserva entre páginas.
 - Las playlists llegan enteras y se dividen en páginas de 25 en el navegador ("página 2 de 12"). En una playlist, "todas" marca la lista entera; en una búsqueda, solo la página actual.
 - "quitar" borra los resultados y el campo.
-- Se descartó la búsqueda de YouTube Music: títulos más limpios, pero ~20 s y mezcla compositores con artistas.
+- Junto a los vídeos se busca también en **YouTube Music** (fase 13): sus canciones son el audio del disco,
+  sin escenas del videoclip. (En la fase 7 se descartó porque yt-dlp tardaba ~20 s; ver fase 13.)
 
 ## Descarga y volumen
 - Se descarga el mejor audio de YouTube **sin convertir** (normalmente Opus ~160 kbps) en `data/audio/<id>.<ext>`.
@@ -137,3 +138,36 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Sin duración conocida: siempre al final. Se recuerda en localStorage; no cambia nada guardado.
    - Reproducir, aleatorio y "todas" usan el orden que se ve.
    - (La portada con degradado queda descartada por ahora.)
+13. **Buscar en YouTube Music** (audio oficial) y solo si no está, en los vídeos de YouTube:
+   - Una búsqueda por texto va primero a las **canciones** de YouTube Music: el audio del disco, sin escenas del videoclip.
+     Se usa la misma API interna que usa yt-dlp (`music.youtube.com/youtubei/v1/search`, filtro "Canciones"):
+     ~0.6 s y trae título, artistas, álbum y duración. yt-dlp también llega a esa lista, pero sin artista ni duración.
+   - Solo cuentan las canciones **que encajan con lo buscado**: todas las palabras de la búsqueda aparecen en el
+     título o en los artistas (sin acentos ni mayúsculas). Se descartan karaoke, instrumental, cover, 8D, slowed,
+     sped up y nightcore, salvo que la búsqueda pida alguna de esas versiones. Hasta 20, llegan juntas y se
+     ven de 10 en 10 ("página 1 de 2").
+     - Buscar una canción ("bad bunny tití me preguntó"): sale su versión de YouTube Music.
+     - Buscar un artista ("canserbero"): salen sus canciones.
+   - El enlace de cada una dice "youtube music ↗" y abre `music.youtube.com`. (Se probó una etiqueta "recomendada"
+     en la primera; sobra porque todo sale de YouTube Music.)
+   - Cabecera mínima: a la izquierda la búsqueda; a la derecha solo "descargar N · duración →" (si hay algo elegido)
+     y × para quitar. × hace desaparecer los resultados con un fundido hacia arriba (al instante con "reducir
+     movimiento"). Al descargar, los resultados **se quedan**: se desmarcan y
+     cada canción enviada muestra su estado en su fila (en cola · 45 % con la línea de progreso · lista · error);
+     mientras quede algo en la cola no se puede elegir ni enviar nada más (el botón dice "descargando · quedan N").
+   - Exportar, igual de mínimo: "exportar N · ~tamaño →" arriba, en la línea del nombre del mix (solo si hay canciones
+     elegidas). El espacio libre ya sale en el destino; solo se avisa en rojo si no cabe. Progreso, "listo" y errores
+     aparecen justo debajo.
+   - El botón flotante para subir / bajar aparece en cualquier pantalla en cuanto queda más de media pantalla fuera
+     de la vista.
+   - Si no hay ninguna que encaje, se buscan **vídeos de YouTube** (paginados como antes), con la nota
+     "no está en YouTube Music · vídeos de YouTube".
+   - Abajo, "buscar en vídeos de YouTube" repite la búsqueda en vídeos (directos, remixes, lo que no está en Music).
+   - Si YouTube Music no responde en 5 s o cambia su formato, se pasa a los vídeos ("YouTube Music no respondió"):
+     nunca deja la búsqueda sin resultados por su culpa.
+   - Se descargan igual que cualquier vídeo (mismo id de YouTube); el título y el artista son los de YouTube Music.
+14. **Letras sincronizadas** (siguiente rama, se detalla al empezarla):
+   - Fuente: LRCLIB (gratis, sin cuenta), buscando por artista, título y duración. Se guardan en la base de datos.
+   - Se buscan al descargar y, para las canciones que ya están, con un botón.
+   - El reproductor muestra la línea que suena, siguiendo la canción.
+   - Al exportar se guardan en el archivo (etiqueta de letra), para que el iPod pueda mostrarlas.

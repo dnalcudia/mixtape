@@ -96,6 +96,16 @@ input:not([type="checkbox"]):not([data-own-focus]):focus-visible {
 .animate-rise {
   animation: rise 320ms cubic-bezier(0.32, 0.72, 0, 1);
 }
+/* Resultados de la búsqueda al pulsar ×: se desvanecen subiendo un poco antes de desaparecer */
+@keyframes results-out {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.animate-results-out {
+  animation: results-out 220ms cubic-bezier(0.32, 0.72, 0, 1) forwards; /* forwards: no reaparece al terminar */
+}
 /* Fila de carpeta nueva: se abre creciendo desde arriba y se cierra encogiéndose.
    La salida es más rápida que la entrada: lo que se va no debe hacer esperar. */
 @keyframes folder-in {
@@ -164,6 +174,7 @@ input:not([type="checkbox"]):not([data-own-focus]):focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .animate-rise,
   .animate-pop,
+  .animate-results-out,
   .animate-folder-in,
   .animate-folder-out,
   .animate-line-in,

@@ -3,8 +3,9 @@
 // y puede usar estado (useState) y eventos (onSubmit, onChange). No puede usar Node.
 
 import { useState } from "react";
+import { ErrorDetail, STATUS_LABEL } from "./DownloadQueue";
+import { useQueueJobs } from "./useQueueJobs";
 import type { ApiError, Track, UrlInfo } from "@/lib/types";
-import { ErrorDetail } from "./DownloadQueue";
 
 // Una fila de la vista previa: la canción más lo que el usuario puede cambiar.
 type PreviewRow = Track & { selected: boolean; duplicate: boolean };
@@ -23,6 +24,7 @@ function toRows(tracks: Track[], selectAll: boolean): PreviewRow[] {
 }
 
 const PLAYLIST_PAGE_SIZE = 25;
+const SEARCH_PAGE_SIZE = 10; // YouTube Music trae hasta 20 de golpe: se ven de 10 en 10
 
 // Parte una lista en páginas: { 1: [primeras 25], 2: [siguientes 25], … }
 function toPages(rows: PreviewRow[], size: number): Record<number, PreviewRow[]> {
@@ -35,7 +37,14 @@ type Status =
   | { state: "idle" }
   | { state: "loading" }
   | { state: "error"; message: string }
-  | { state: "ready"; kind: UrlInfo["kind"]; title: string; playlistId?: string };
+  | {
+      state: "ready";
+      kind: UrlInfo["kind"];
+      title: string;
+      playlistId?: string;
+      source?: UrlInfo["source"]; // búsquedas: YouTube Music o vídeos de YouTube
+      fallback?: UrlInfo["fallback"];
+    };
 
 // 177 → "2:57"
 function formatDuration(seconds: number | null): string {
@@ -57,11 +66,22 @@ export default function UrlPreview() {
   const [loadingPage, setLoadingPage] = useState(false);
   const [sending, setSending] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false); // × pulsado: los resultados están desapareciendo
+  // Estado de cada canción en la cola de descargas, por id: así cada resultado muestra si se está bajando
+  const queue = useQueueJobs();
+  const jobs = new Map(queue.map((job) => [job.id, job]));
+  // Mientras quede algo por bajar no se puede elegir ni enviar nada más: primero que termine la cola entera
+  const pending = queue.filter((job) => ["queued", "downloading", "measuring"].includes(job.status)).length;
+  const locked = pending > 0;
 
   const isSearch = status.state === "ready" && status.kind === "search";
   const isPlaylist = status.state === "ready" && status.kind === "playlist";
+  const source = status.state === "ready" ? status.source : undefined;
   const pageCount = Object.keys(pages).length;
-  const showPagination = isSearch || pageCount > 1;
+  // YouTube Music llega en una sola página; los vídeos y las playlists largas se paginan
+  const showPagination = (isSearch && source === "youtube") || pageCount > 1;
+  // Si todas las páginas ya están cargadas se sabe cuántas hay ("página 1 de 2"); con vídeos, no
+  const knownTotal = isPlaylist || source === "youtube-music";
 
   const rows = pages[page] ?? [];
   const allRows = Object.values(pages).flat();
@@ -72,8 +92,16 @@ export default function UrlPreview() {
   const allSelected = scope.length > 0 && scope.every((r) => r.selected);
   const totalDuration = selected.reduce((sum, r) => sum + (r.duration ?? 0), 0);
 
+  // × : primero se anima la salida y, al terminar (onAnimationEnd), se vacía todo.
+  // Con "reducir movimiento" no hay animación (y onAnimationEnd nunca llegaría): se vacía al momento.
+  function dismiss() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) clear();
+    else setClosing(true);
+  }
+
   // Vuelve al estado inicial: sin resultados y con el campo vacío.
   function clear() {
+    setClosing(false);
     setPages({});
     setPage(1);
     setHasMore(false);
@@ -83,19 +111,27 @@ export default function UrlPreview() {
   }
 
   // Pide una página al Route Handler (src/app/api/info/route.ts)
-  async function fetchPage(query: string, pageNumber: number): Promise<UrlInfo | ApiError> {
-    const response = await fetch(`/api/info?q=${encodeURIComponent(query)}&page=${pageNumber}`);
+  // videos = true: buscar directamente en los vídeos de YouTube, sin pasar por YouTube Music
+  async function fetchPage(query: string, pageNumber: number, videos = false): Promise<UrlInfo | ApiError> {
+    const from = videos ? "&fuente=youtube" : "";
+    const response = await fetch(`/api/info?q=${encodeURIComponent(query)}&page=${pageNumber}${from}`);
     return response.json();
   }
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); // evita que el formulario recargue la página
+    load(url);
+  }
+
+  // Carga la página 1 de un enlace o una búsqueda (en YouTube Music, o en vídeos si videos = true)
+  async function load(query: string, videos = false) {
+    setClosing(false);
     setStatus({ state: "loading" });
     setPages({});
     setPage(1);
     setQueueError(null);
 
-    const data = await fetchPage(url, 1);
+    const data = await fetchPage(query, 1, videos);
     if ("error" in data) {
       setStatus({ state: "error", message: data.error });
       return;
@@ -103,9 +139,23 @@ export default function UrlPreview() {
     // Una playlist llega entera: se divide aquí en páginas (los duplicados se buscan en toda la lista).
     // Una búsqueda llega página a página desde el servidor.
     const loaded = toRows(data.tracks, data.kind !== "search");
-    setPages(data.kind === "playlist" ? toPages(loaded, PLAYLIST_PAGE_SIZE) : { 1: loaded });
+    // Las de YouTube Music también llegan todas juntas y se reparten aquí; los vídeos llegan página a página
+    setPages(
+      data.kind === "playlist"
+        ? toPages(loaded, PLAYLIST_PAGE_SIZE)
+        : data.source === "youtube-music"
+          ? toPages(loaded, SEARCH_PAGE_SIZE)
+          : { 1: loaded },
+    );
     setHasMore(data.hasMore ?? false);
-    setStatus({ state: "ready", kind: data.kind, title: data.title, playlistId: data.playlistId });
+    setStatus({
+      state: "ready",
+      kind: data.kind,
+      title: data.title,
+      playlistId: data.playlistId,
+      source: data.source,
+      fallback: data.fallback,
+    });
   }
 
   async function goToPage(target: number) {
@@ -115,7 +165,7 @@ export default function UrlPreview() {
       return;
     }
     setLoadingPage(true);
-    const data = await fetchPage(status.title, target);
+    const data = await fetchPage(status.title, target, source === "youtube");
     setLoadingPage(false);
     if ("error" in data) {
       setHasMore(false); // p. ej. "No hay más resultados."
@@ -169,7 +219,12 @@ export default function UrlPreview() {
       setQueueError(data.error);
       return;
     }
-    clear(); // listo: vaciamos la vista previa para la siguiente búsqueda
+    // Los resultados se quedan: solo se desmarcan, y cada canción enviada muestra su progreso en su fila
+    setPages((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([n, list]) => [n, list.map((r) => (r.selected ? { ...r, selected: false } : r))]),
+      ),
+    );
   }
 
   return (
@@ -207,111 +262,178 @@ export default function UrlPreview() {
       )}
 
       {status.state === "ready" && (
-        <div className="flex flex-col gap-4">
+        <div
+          className={`flex flex-col gap-4 ${closing ? "animate-results-out pointer-events-none" : ""}`}
+          onAnimationEnd={(e) => {
+            if (closing && e.target === e.currentTarget) clear();
+          }}
+        >
           <div className="flex items-baseline justify-between gap-4 text-neutral-500">
             <span className="truncate">
               {status.kind === "playlist" ? status.title : isSearch ? `«${status.title}»` : "canción"}
             </span>
-            <span className="flex shrink-0 gap-4 tabular-nums">
-              <span>
-                {selected.length} {selected.length === 1 ? "elegida" : "elegidas"} · {formatDuration(totalDuration)}
-              </span>
-              <button onClick={clear} className="text-neutral-600 hover:text-neutral-300">
-                quitar
+            {/* Minimalista: solo lo que se puede hacer ahora. Sin nada elegido, solo × */}
+            <span className="flex shrink-0 items-baseline gap-5 tabular-nums">
+              {sending ? (
+                <span>enviando…</span>
+              ) : locked ? (
+                <span>descargando · quedan {pending}</span>
+              ) : (
+                selected.length > 0 && (
+                  <button onClick={handleDownload} className="text-neutral-100 transition-colors hover:text-white">
+                    descargar {selected.length} · {formatDuration(totalDuration)} →
+                  </button>
+                )
+              )}
+              <button
+                onClick={dismiss}
+                className="-my-1 px-1 text-base leading-none text-neutral-600 transition-colors hover:text-neutral-200"
+                aria-label="Quitar resultados"
+                title="Quitar resultados"
+              >
+                ×
               </button>
             </span>
           </div>
 
+          {queueError && <p className="-mt-2 text-xs text-red-400">{queueError}</p>}
+          {isPlaylist && <p className="-mt-2 text-xs text-neutral-600">se guardarán en la carpeta «{status.title}»</p>}
+
+          {/* De dónde salen los resultados de una búsqueda */}
+          {isSearch && source === "youtube" && (
+            <p className="-mt-2 text-xs text-neutral-600">
+              {status.fallback === "not-found"
+                ? "no está en YouTube Music · "
+                : status.fallback === "unavailable"
+                  ? "YouTube Music no respondió · "
+                  : ""}
+              vídeos de YouTube
+            </p>
+          )}
+
           {rows.length > 1 && (
-            <label className="flex w-fit cursor-pointer items-center gap-3 text-neutral-500 hover:text-neutral-300">
-              <input type="checkbox" checked={allSelected} onChange={(e) => selectAll(e.target.checked)} />
+            <label
+              className={`flex w-fit items-center gap-3 text-neutral-500 ${locked ? "" : "cursor-pointer hover:text-neutral-300"}`}
+            >
+              <input
+                type="checkbox"
+                checked={allSelected}
+                disabled={locked}
+                onChange={(e) => selectAll(e.target.checked)}
+              />
               {isSearch ? "todas en esta página" : "todas"}
             </label>
           )}
 
           <ul className={`flex flex-col ${loadingPage ? "opacity-40" : ""}`}>
-            {rows.map((row) => (
-              <li
-                key={row.id}
-                className={`flex items-center gap-3 border-t border-neutral-900 py-2.5 ${row.selected ? "" : "opacity-40"}`}
-              >
-                <input
-                  type="checkbox"
-                  checked={row.selected}
-                  onChange={(e) => updateRow(row.id, { selected: e.target.checked })}
-                  aria-label={`Seleccionar ${row.title}`}
-                />
-                <div className="flex min-w-0 flex-1 flex-col">
+            {rows.map((row) => {
+              const job = jobs.get(row.id);
+              return (
+                <li
+                  key={row.id}
+                  // Atenuadas las que no van a descargarse; las elegidas y las que ya están en la cola, enteras
+                  className={`relative flex items-center gap-3 border-t border-neutral-900 py-2.5 ${row.selected || job ? "" : "opacity-40"}`}
+                >
                   <input
-                    value={row.title}
-                    onChange={(e) => updateRow(row.id, { title: e.target.value })}
-                    title={`YouTube: ${row.originalTitle}`} // título original al pasar el ratón
-                    className="truncate bg-transparent text-neutral-100 outline-none"
-                    aria-label="Título"
+                    type="checkbox"
+                    checked={row.selected}
+                    disabled={locked}
+                    onChange={(e) => updateRow(row.id, { selected: e.target.checked })}
+                    aria-label={`Seleccionar ${row.title}`}
                   />
-                  <input
-                    value={row.artist}
-                    onChange={(e) => updateRow(row.id, { artist: e.target.value })}
-                    className="truncate bg-transparent text-neutral-500 outline-none"
-                    aria-label="Artista"
-                  />
-                </div>
-                {row.duplicate && <span className="text-xs text-neutral-500">duplicada</span>}
-                {/* Al buscar por nombre: abrir el vídeo en YouTube para escucharlo antes de decidir.
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <input
+                      value={row.title}
+                      onChange={(e) => updateRow(row.id, { title: e.target.value })}
+                      title={`YouTube: ${row.originalTitle}`} // título original al pasar el ratón
+                      className="truncate bg-transparent text-neutral-100 outline-none"
+                      aria-label="Título"
+                    />
+                    <input
+                      value={row.artist}
+                      onChange={(e) => updateRow(row.id, { artist: e.target.value })}
+                      className="truncate bg-transparent text-neutral-500 outline-none"
+                      aria-label="Artista"
+                    />
+                  </div>
+                  {/* Estado en la cola: en cola · 45 % · midiendo volumen · lista · ya estaba · error */}
+                  {job ? (
+                    <span
+                      className={`text-xs tabular-nums ${job.status === "error" ? "text-red-400" : job.status === "done" || job.status === "skipped" ? "text-neutral-300" : "text-neutral-400"}`}
+                      title={job.error}
+                    >
+                      {job.status === "downloading" ? `${Math.round(job.progress)}%` : STATUS_LABEL[job.status]}
+                    </span>
+                  ) : (
+                    row.duplicate && <span className="text-xs text-neutral-500">duplicada</span>
+                  )}
+                  {/* Al buscar por nombre: abrir el vídeo en YouTube para escucharlo antes de decidir.
                     target="_blank" abre otra pestaña; rel="noopener noreferrer" impide que esa pestaña
                     controle la app y que YouTube sepa desde dónde llegaste. */}
-                {isSearch && (
-                  <a
-                    href={`https://www.youtube.com/watch?v=${encodeURIComponent(row.id)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-neutral-600 transition-colors hover:text-neutral-200"
-                    title={`Abrir en YouTube: ${row.originalTitle}`}
-                    aria-label={`Abrir «${row.title}» en YouTube`}
-                  >
-                    youtube ↗
-                  </a>
-                )}
-                <span className="tabular-nums text-neutral-500">{formatDuration(row.duration)}</span>
-              </li>
-            ))}
+                  {isSearch && (
+                    <a
+                      href={
+                        row.source
+                          ? `https://music.youtube.com/watch?v=${encodeURIComponent(row.id)}`
+                          : `https://www.youtube.com/watch?v=${encodeURIComponent(row.id)}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`transition-colors hover:text-neutral-200 ${row.source ? "text-neutral-400" : "text-neutral-600"}`}
+                      title={`Abrir en ${row.source ? "YouTube Music" : "YouTube"}: ${row.originalTitle}`}
+                      aria-label={`Abrir «${row.title}» en ${row.source ? "YouTube Music" : "YouTube"}`}
+                    >
+                      {row.source ? "youtube music ↗" : "youtube ↗"}
+                    </a>
+                  )}
+                  <span className="tabular-nums text-neutral-500">{formatDuration(row.duration)}</span>
+                  {/* Línea de progreso de 1 px sobre el separador, como en la lista de descargas */}
+                  {(job?.status === "downloading" || job?.status === "measuring") && (
+                    <span
+                      className="absolute top-[-1px] left-0 h-px bg-neutral-300 transition-all"
+                      style={{ width: `${job.progress}%` }}
+                    />
+                  )}
+                </li>
+              );
+            })}
           </ul>
 
-          <div className="flex items-center justify-between gap-4 border-t border-neutral-900 pt-4">
-            {/* Paginación (solo búsquedas) */}
-            {showPagination ? (
-              <span className="flex gap-4 tabular-nums text-neutral-500">
+          {(showPagination || (isSearch && source === "youtube-music")) && (
+            <div className="flex items-center justify-between gap-4 border-t border-neutral-900 pt-4">
+              {/* Paginación (solo búsquedas) */}
+              {showPagination ? (
+                <span className="flex gap-4 tabular-nums text-neutral-500">
+                  <button
+                    onClick={() => goToPage(page - 1)}
+                    disabled={page === 1 || loadingPage}
+                    className="hover:text-neutral-300 disabled:text-neutral-800"
+                  >
+                    ←
+                  </button>
+                  <span>{loadingPage ? "…" : knownTotal ? `página ${page} de ${pageCount}` : `página ${page}`}</span>
+                  <button
+                    onClick={() => goToPage(page + 1)}
+                    disabled={(!hasMore && !pages[page + 1]) || loadingPage}
+                    className="hover:text-neutral-300 disabled:text-neutral-800"
+                  >
+                    →
+                  </button>
+                </span>
+              ) : (
+                <span />
+              )}
+              {isSearch && source === "youtube-music" && (
+                // ¿Buscas un directo, un remix o algo que no está en YouTube Music?
                 <button
-                  onClick={() => goToPage(page - 1)}
-                  disabled={page === 1 || loadingPage}
-                  className="hover:text-neutral-300 disabled:text-neutral-800"
+                  onClick={() => status.state === "ready" && load(status.title, true)}
+                  className="text-neutral-600 transition-colors hover:text-neutral-300"
                 >
-                  ←
+                  buscar en vídeos de YouTube
                 </button>
-                <span>{loadingPage ? "…" : isPlaylist ? `página ${page} de ${pageCount}` : `página ${page}`}</span>
-                <button
-                  onClick={() => goToPage(page + 1)}
-                  disabled={(!hasMore && !pages[page + 1]) || loadingPage}
-                  className="hover:text-neutral-300 disabled:text-neutral-800"
-                >
-                  →
-                </button>
-              </span>
-            ) : (
-              <span />
-            )}
-            <span className="flex items-center gap-4">
-              {queueError && <span className="text-red-400">{queueError}</span>}
-              {isPlaylist && !queueError && <span className="text-neutral-600">a la carpeta «{status.title}»</span>}
-              <button
-                onClick={handleDownload}
-                disabled={selected.length === 0 || sending}
-                className="text-neutral-200 hover:text-white disabled:text-neutral-600"
-              >
-                {sending ? "enviando…" : `descargar ${selected.length} →`}
-              </button>
-            </span>
-          </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </section>

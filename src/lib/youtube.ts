@@ -2,8 +2,9 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { cleanTrack } from "./cleanTitle";
-import type { Track, UrlInfo } from "./types";
+import type { SearchSource, Track, UrlInfo } from "./types";
 import { friendlyToolError } from "./friendlyError";
+import { searchMusicSongs } from "./youtubeMusic";
 
 const execFileAsync = promisify(execFile);
 
@@ -101,9 +102,10 @@ function looksLikeUrl(text: string): boolean {
 }
 
 // Punto de entrada: un enlace (canción o playlist) o un texto ("artista canción").
-export async function fetchInfo(input: string, page = 1): Promise<UrlInfo> {
+// `source` = "youtube" busca directamente en los vídeos, sin pasar por YouTube Music.
+export async function fetchInfo(input: string, page = 1, source?: SearchSource): Promise<UrlInfo> {
   const text = input.trim();
-  return looksLikeUrl(text) ? fetchUrlInfo(text) : searchTracks(text, page);
+  return looksLikeUrl(text) ? fetchUrlInfo(text) : searchTracks(text, page, source === "youtube");
 }
 
 // Información de un enlace, sin descargar nada.
@@ -124,12 +126,27 @@ async function fetchUrlInfo(text: string): Promise<UrlInfo> {
   return { kind: "track", title: track.title, tracks: [track] };
 }
 
-// Búsqueda en YouTube. "ytsearch20:texto" es una "playlist" virtual de yt-dlp con los 20 primeros resultados;
-// --playlist-items 11:20 se queda con la página 2.
-async function searchTracks(query: string, page: number): Promise<UrlInfo> {
+// Búsqueda por texto. Primero en YouTube Music: sus canciones son el audio oficial del disco.
+// Si ahí no hay nada que encaje (o no responde), se busca en los vídeos de YouTube.
+async function searchTracks(query: string, page: number, videosOnly: boolean): Promise<UrlInfo> {
   if (query.length < 2) throw new YoutubeError("Escribe al menos 2 letras.");
   const clean = query.slice(0, 200);
 
+  let fallback: UrlInfo["fallback"];
+  if (!videosOnly) {
+    const music = await searchMusicSongs(clean);
+    if (music?.length) {
+      // Una sola página (hasta 20): para más, "buscar en vídeos de YouTube"
+      return { kind: "search", title: clean, tracks: music, page: 1, hasMore: false, source: "youtube-music" };
+    }
+    fallback = music ? "not-found" : "unavailable";
+  }
+  return { ...(await searchVideos(clean, page)), fallback };
+}
+
+// Vídeos de YouTube. "ytsearch20:texto" es una "playlist" virtual de yt-dlp con los 20 primeros resultados;
+// --playlist-items 11:20 se queda con la página 2.
+async function searchVideos(clean: string, page: number): Promise<UrlInfo> {
   const first = (page - 1) * PAGE_SIZE + 1;
   const last = page * PAGE_SIZE;
   const data = await runYtDlp(
@@ -140,5 +157,12 @@ async function searchTracks(query: string, page: number): Promise<UrlInfo> {
   // Sin duración suelen ser directos o canales: no sirven como canción
   const tracks = playlistTracks(data).filter((t) => t.duration);
   if (tracks.length === 0) throw new YoutubeError(page > 1 ? "No hay más resultados." : "Sin resultados.");
-  return { kind: "search", title: clean, tracks, page, hasMore: found === PAGE_SIZE && page < MAX_SEARCH_PAGES };
+  return {
+    kind: "search",
+    title: clean,
+    tracks,
+    page,
+    hasMore: found === PAGE_SIZE && page < MAX_SEARCH_PAGES,
+    source: "youtube",
+  };
 }

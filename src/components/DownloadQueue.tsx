@@ -1,12 +1,12 @@
 "use client";
 // Muestra la cola de descargas en vivo.
-// No recibe datos de otros componentes: se suscribe directamente al servidor por SSE.
+// No recibe datos de otros componentes: se suscribe directamente al servidor por SSE (useQueueJobs).
 
-import { useEffect, useState } from "react";
-import type { JobStatus, QueueJob } from "@/lib/types";
+import type { JobStatus } from "@/lib/types";
+import { useQueueJobs } from "./useQueueJobs";
 import Link from "next/link";
 
-const STATUS_LABEL: Record<JobStatus, string> = {
+export const STATUS_LABEL: Record<JobStatus, string> = {
   queued: "en cola",
   downloading: "descargando",
   measuring: "midiendo volumen",
@@ -16,15 +16,7 @@ const STATUS_LABEL: Record<JobStatus, string> = {
 };
 
 export default function DownloadQueue() {
-  const [jobs, setJobs] = useState<QueueJob[]>([]);
-
-  // useEffect: código que se ejecuta después de pintar el componente, en el navegador.
-  // Aquí abrimos la conexión SSE y la cerramos al desmontar (la función que devuelve).
-  useEffect(() => {
-    const source = new EventSource("/api/queue/events");
-    source.onmessage = (event) => setJobs(JSON.parse(event.data));
-    return () => source.close();
-  }, []); // [] = solo al montar
+  const jobs = useQueueJobs(); // conexión SSE con el servidor (ver useQueueJobs.ts)
 
   if (jobs.length === 0) return null;
 
