@@ -17,4 +17,5 @@
 - La cola (`src/lib/queue.ts`) y la base de datos (`src/lib/db.ts`) se guardan en `globalThis` para sobrevivir
   a las recargas de `next dev`. Por eso, **al cambiar `queue.ts`, `audio.ts` o `db.ts`, reinicia `npm run dev`**:
   si no, la cola sigue usando el código viejo.
+- `npm run dev` escucha solo en 127.0.0.1: la API y las Server Actions no tienen autenticación, así que no deben quedar expuestas a la red.
 - Datos locales en `data/` (ignorado por Git): `data/audio/<id>.opus` y `data/mixtape.db`.

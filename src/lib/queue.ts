@@ -29,7 +29,9 @@ class DownloadQueue {
   add(tracks: Track[]): void {
     for (const track of tracks) {
       const existing = this.jobs.get(track.id);
-      if (existing && existing.status !== "error") continue; // ya en cola (los errores se pueden reintentar)
+      // Ya en marcha: no se repite. Las terminadas se vuelven a evaluar
+      // (si se borró de la biblioteca, se puede descargar otra vez).
+      if (existing && ["queued", "downloading", "measuring"].includes(existing.status)) continue;
 
       const job: QueueJob = {
         id: track.id,

@@ -31,6 +31,7 @@ separadores de 1 px y color solo para estados (errores). Sin tarjetas, degradado
 | Tests | Vitest |
 
 Requisitos del sistema: `brew install yt-dlp ffmpeg`.
+El servidor escucha solo en `127.0.0.1` (`next dev -H 127.0.0.1`): nadie en la red local puede usar la app.
 
 ## Reglas de título
 - Si YouTube da el nombre de la pista (`track`), se usa ese.
@@ -66,7 +67,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 2. **Vista previa**: URL o búsqueda → info con `yt-dlp -J`. ✓
 3. **Limpieza de títulos** en TypeScript, con tests. ✓
 4. **Descarga + cola** con progreso (SSE). ✓
-5. **Biblioteca** en SQLite.
+5. **Biblioteca** en SQLite. ✓
 6. **Exportar** a USB / iPod.
 7. **Extras**: búsqueda por texto, normalización.
 
