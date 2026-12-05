@@ -2,9 +2,9 @@
 // Lista de la biblioteca: búsqueda instantánea, edición en línea, borrado y reproducción.
 // Recibe las canciones ya leídas por el servidor; la búsqueda filtra aquí, en el navegador.
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { deleteTrack, updateTrack } from "@/app/library/actions";
-import Player from "./Player";
+import { usePlayer } from "./PlayerProvider";
 
 export type LibraryTrack = {
   id: string;
@@ -17,27 +17,9 @@ export type LibraryTrack = {
   codec: string; // "opus" o "aac"
 };
 
-// Volumen para escuchar la canción como sonará exportada (−14 LUFS).
-// Una canción a −7 LUFS suena 7 dB más fuerte: se baja a 10^(−7/20) ≈ 0.45.
-// El navegador no permite subir de 1, así que las canciones más suaves que −14 suenan tal cual.
-function playbackVolume(loudness: number): number {
-  return Math.min(1, 10 ** ((-14 - loudness) / 20));
-}
-
 // "Ráuw" → "rauw": sin acentos ni mayúsculas, para buscar sin preocuparse por eso.
 function normalize(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-}
-
-// Baraja de Fisher-Yates: recorre la lista de atrás hacia delante e intercambia cada
-// elemento con uno al azar de los anteriores. Todas las órdenes salen con la misma probabilidad.
-function shuffle<T>(items: T[]): T[] {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
 }
 
 function formatDuration(seconds: number | null): string {
@@ -60,16 +42,7 @@ function formatSize(bytes: number, decimals = 0): string {
 export default function Library({ tracks }: { tracks: LibraryTrack[] }) {
   const [query, setQuery] = useState("");
 
-  // Reproductor: un solo <audio> para toda la biblioteca. useRef guarda el elemento
-  // entre renderizados sin provocar uno nuevo cada vez que cambia.
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const [currentId, setCurrentId] = useState<string | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const [time, setTime] = useState(0);
-  const [queue, setQueue] = useState<string[]>([]); // ids en el orden en que van a sonar
-  const [order, setOrder] = useState<string[]>([]); // la misma cola en el orden de la lista
-  const [shuffleOn, setShuffleOn] = useState(false);
-  const current = tracks.find((t) => t.id === currentId) ?? null;
+  const player = usePlayer();
 
   const q = normalize(query.trim());
   const visible = q
@@ -87,115 +60,11 @@ export default function Library({ tracks }: { tracks: LibraryTrack[] }) {
   const totalDuration = visible.reduce((sum, t) => sum + (t.duration ?? 0), 0);
   const totalSize = visible.reduce((sum, t) => sum + t.size, 0);
 
-  // Carga una canción en el <audio> y empieza a sonar.
-  function load(track: LibraryTrack) {
-    const audio = audioRef.current;
-    if (!audio) return;
-    // Opus suena en Chrome y Firefox; si el navegador no lo admite, el servidor lo convierte a MP3 al vuelo.
-    const needsMp3 = track.codec === "opus" && audio.canPlayType('audio/ogg; codecs="opus"') === "";
-    audio.src = `/api/tracks/${track.id}/audio${needsMp3 ? "?format=mp3" : ""}`;
-    audio.volume = playbackVolume(track.loudness);
-    setCurrentId(track.id);
-    setTime(0);
-    audio.play().catch(() => setPlaying(false));
-  }
-
-  // Empieza una cola nueva con la lista visible. Se guarda una "foto" de la lista (order):
-  // si luego buscas otra cosa, la cola no cambia. Con aleatorio, la primera es la elegida
-  // (o una al azar) y el resto va barajado.
-  function startQueue(first: LibraryTrack | null, shuffled: boolean) {
-    const ids = visible.map((t) => t.id);
-    if (ids.length === 0) return;
-    const mixed = shuffle(ids);
-    const firstId = first?.id ?? (shuffled ? mixed[0] : ids[0]);
-    setOrder(ids);
-    setQueue(shuffled ? [firstId, ...mixed.filter((id) => id !== firstId)] : ids);
-    setShuffleOn(shuffled);
-    const track = tracks.find((t) => t.id === firstId);
-    if (track) load(track);
-  }
-
-  // ▶ de una fila: si ya suena, pausa / sigue; si no, cola nueva desde esa canción.
+  // ▶ de una fila: si ya suena, pausa / sigue; si no, cola nueva con la lista visible desde esa canción.
   function play(track: LibraryTrack) {
-    if (track.id === currentId) toggle();
-    else startQueue(track, shuffleOn);
+    if (track.id === player.currentId) player.toggle();
+    else player.startQueue(visible, track, player.shuffleOn);
   }
-
-  function toggle() {
-    const audio = audioRef.current;
-    if (!audio || !currentId) return;
-    if (audio.paused) audio.play().catch(() => setPlaying(false));
-    else audio.pause();
-  }
-
-  function close() {
-    audioRef.current?.pause();
-    setCurrentId(null);
-    setQueue([]);
-  }
-
-  // Busca en la cola, a partir de la actual, la siguiente (step 1) o anterior (step −1)
-  // que siga existiendo (pudo borrarse mientras sonaba la cola).
-  function neighbor(step: 1 | -1): LibraryTrack | null {
-    for (let i = queue.indexOf(currentId ?? "") + step; i >= 0 && i < queue.length; i += step) {
-      const track = tracks.find((t) => t.id === queue[i]);
-      if (track) return track;
-    }
-    return null;
-  }
-
-  function next() {
-    const track = neighbor(1);
-    if (track) load(track);
-    else audioRef.current?.pause(); // fin de la cola
-  }
-
-  // Como en cualquier reproductor: pasados 3 s, "anterior" vuelve al principio de la canción.
-  function previous() {
-    const audio = audioRef.current;
-    const track = neighbor(-1);
-    if (audio && (audio.currentTime > 3 || !track)) audio.currentTime = 0;
-    else if (track) load(track);
-  }
-
-  // Activar aleatorio baraja todo menos la actual, que sigue sonando.
-  // Desactivarlo vuelve al orden de la lista y sigue desde donde está la actual.
-  function toggleShuffle() {
-    const on = !shuffleOn;
-    setShuffleOn(on);
-    if (!currentId) return;
-    setQueue(on ? [currentId, ...shuffle(order.filter((id) => id !== currentId))] : order);
-  }
-
-  // Los atajos de teclado y las teclas multimedia del Mac se registran una sola vez,
-  // pero deben llamar a las funciones del último render: se guardan en una ref.
-  const controlsRef = useRef({ toggle, next, previous });
-  useEffect(() => {
-    controlsRef.current = { toggle, next, previous };
-  });
-
-  // Media Session: título en el centro de control de macOS y teclas ⏯ ⏭ ⏮ del teclado.
-  useEffect(() => {
-    if (!("mediaSession" in navigator)) return;
-    navigator.mediaSession.metadata = current ? new MediaMetadata({ title: current.title, artist: current.artist }) : null;
-    navigator.mediaSession.setActionHandler("nexttrack", () => controlsRef.current.next());
-    navigator.mediaSession.setActionHandler("previoustrack", () => controlsRef.current.previous());
-  }, [current]);
-
-  // Teclado (salvo mientras se escribe en un campo): espacio = pausa / sigue, Mayús+→ / Mayús+← = saltar.
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-      if (typing || !audioRef.current?.src) return;
-      const action =
-        e.code === "Space" ? "toggle" : e.shiftKey && e.code === "ArrowRight" ? "next" : e.shiftKey && e.code === "ArrowLeft" ? "previous" : null;
-      if (!action) return;
-      e.preventDefault();
-      controlsRef.current[action]();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   if (tracks.length === 0) {
     return <p className="text-neutral-600">la biblioteca está vacía</p>;
@@ -220,28 +89,26 @@ export default function Library({ tracks }: { tracks: LibraryTrack[] }) {
           </p>
           {visible.length > 0 && (
             <div className="flex gap-5">
-              <button onClick={() => startQueue(null, false)} className="text-neutral-300 hover:text-white">
+              <button onClick={() => player.startQueue(visible, null, false)} className="text-neutral-300 hover:text-white">
                 ▶ reproducir
               </button>
-              <button onClick={() => startQueue(null, true)} className="text-neutral-500 hover:text-white">
+              <button onClick={() => player.startQueue(visible, null, true)} className="text-neutral-500 hover:text-white">
                 aleatorio
               </button>
             </div>
           )}
         </div>
 
-        <ul className={`flex flex-col ${current ? "pb-20" : ""}`}>
+        <ul className="flex flex-col">
           {visible.map((track) => (
             <TrackRow
               key={track.id}
               track={track}
               duplicate={isDuplicate(track)}
-              isCurrent={track.id === currentId}
-              isPlaying={track.id === currentId && playing}
+              isCurrent={track.id === player.currentId}
+              isPlaying={track.id === player.currentId && player.playing}
               onPlay={() => play(track)}
-              onDelete={() => {
-                if (track.id === currentId) close(); // borrar la que suena: se para el reproductor
-              }}
+              onDelete={() => player.removeTrack(track.id)}
             />
           ))}
         </ul>
@@ -249,36 +116,6 @@ export default function Library({ tracks }: { tracks: LibraryTrack[] }) {
         {visible.length === 0 && <p className="text-neutral-600">sin resultados</p>}
       </div>
 
-      {/* El elemento de audio no se ve: lo maneja el código. Sus eventos actualizan el estado. */}
-      <audio
-        ref={audioRef}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-        onEnded={next}
-        preload="none"
-      />
-
-      {current && (
-        <Player
-          title={current.title}
-          artist={current.artist}
-          playing={playing}
-          time={time}
-          duration={current.duration ?? 0}
-          position={queue.indexOf(current.id) + 1}
-          queueLength={queue.length}
-          shuffle={shuffleOn}
-          onToggle={toggle}
-          onNext={next}
-          onPrevious={previous}
-          onShuffle={toggleShuffle}
-          onSeek={(seconds) => {
-            if (audioRef.current) audioRef.current.currentTime = seconds;
-          }}
-          onClose={close}
-        />
-      )}
     </section>
   );
 }

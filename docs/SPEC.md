@@ -13,13 +13,16 @@ Uso personal: sin servidor público, sin cuentas de usuario.
 
 ## Fuera de alcance (por ahora)
 - Servidor en la nube, Vercel o usuarios.
-- Guardar portadas. Las **portadas con IA** quedan para una fase futura: generadas en local (Flux/mflux),
-  una por playlist/USB, e incrustadas solo al exportar.
+- Guardar portadas en la biblioteca: las portadas IA solo se incrustan en lo exportado (fase 10).
 - Tarjeta de regalo, empaquetar como app de escritorio.
 
 ## Diseño
 Extremadamente minimalista y siempre en modo oscuro: fondo casi negro, una sola fuente (Geist), texto pequeño,
 separadores de 1 px y color solo para estados (errores). Sin tarjetas, degradados, sombras ni titulares grandes.
+
+Excepción desde la fase 9: **un solo elemento protagonista en 3D**, el CD del reproductor, y unas ondas de fondo
+mientras suena la música. El resto de la interfaz sigue igual de sobria. Referencia: CDs flotando con la portada
+impresa y una sombra de color suave (pero sobre fondo oscuro).
 
 ## Stack
 | Pieza | Tecnología |
@@ -92,6 +95,20 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 5. **Biblioteca** en SQLite. ✓
 6. **Exportar** a USB / iPod. ✓
 7. **Extras**: búsqueda por texto, normalización. ✓
+   - Reproducción en la biblioteca: cola, saltar, aleatorio. ✓
+8. **Reproductor global** ✓: el reproductor sigue sonando y visible en toda la app (descargar, biblioteca, exportar).
+   El estado vive en un proveedor de React (Context) dentro del layout, que no se desmonta al navegar.
+   Botón flotante para subir / bajar rápido cuando la página es larga.
+9. **Rediseño 3D** (React Three Fiber), siempre en oscuro:
+   - El reproductor es un **CD 3D** que gira mientras suena y se detiene en pausa.
+   - Cara del CD: **degradado generado a partir del título** (cada canción, siempre el mismo; no se guarda imagen).
+   - **Ondas de fondo** en toda la página mientras suena, a partir del audio real (Web Audio API, `AnalyserNode`).
+     Sutiles, detrás del contenido; desaparecen en pausa. Respetan `prefers-reduced-motion`.
+10. **Portadas con IA** al exportar (Flux schnell vía `mflux`, en local, M2 / 24 GB):
+   - Se eligen 3 canciones al azar de lo que se exporta (si hay menos de 3, una) y se genera una opción por
+     canción: **3 opciones** para escoger. Prompt = plantilla + título de la canción (nunca nombres de artistas).
+   - La portada elegida se incrusta en **todas** las canciones exportadas (MP3: APIC; M4A: covr) y como
+     `cover.jpg` en la carpeta. No se guarda en la biblioteca.
 
 Convenciones: código en inglés; interfaz, comentarios y documentación en español (ver `CLAUDE.md`).
 
