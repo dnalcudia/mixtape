@@ -66,6 +66,7 @@ export default function UrlPreview() {
   const [loadingPage, setLoadingPage] = useState(false);
   const [sending, setSending] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false); // × pulsado: los resultados están desapareciendo
   // Estado de cada canción en la cola de descargas, por id: así cada resultado muestra si se está bajando
   const queue = useQueueJobs();
   const jobs = new Map(queue.map((job) => [job.id, job]));
@@ -91,8 +92,16 @@ export default function UrlPreview() {
   const allSelected = scope.length > 0 && scope.every((r) => r.selected);
   const totalDuration = selected.reduce((sum, r) => sum + (r.duration ?? 0), 0);
 
+  // × : primero se anima la salida y, al terminar (onAnimationEnd), se vacía todo.
+  // Con "reducir movimiento" no hay animación (y onAnimationEnd nunca llegaría): se vacía al momento.
+  function dismiss() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) clear();
+    else setClosing(true);
+  }
+
   // Vuelve al estado inicial: sin resultados y con el campo vacío.
   function clear() {
+    setClosing(false);
     setPages({});
     setPage(1);
     setHasMore(false);
@@ -116,6 +125,7 @@ export default function UrlPreview() {
 
   // Carga la página 1 de un enlace o una búsqueda (en YouTube Music, o en vídeos si videos = true)
   async function load(query: string, videos = false) {
+    setClosing(false);
     setStatus({ state: "loading" });
     setPages({});
     setPage(1);
@@ -252,28 +262,36 @@ export default function UrlPreview() {
       )}
 
       {status.state === "ready" && (
-        <div className="flex flex-col gap-4">
+        <div
+          className={`flex flex-col gap-4 ${closing ? "animate-results-out pointer-events-none" : ""}`}
+          onAnimationEnd={(e) => {
+            if (closing && e.target === e.currentTarget) clear();
+          }}
+        >
           <div className="flex items-baseline justify-between gap-4 text-neutral-500">
             <span className="truncate">
               {status.kind === "playlist" ? status.title : isSearch ? `«${status.title}»` : "canción"}
             </span>
-            <span className="flex shrink-0 items-baseline gap-4 tabular-nums">
-              <span>
-                {selected.length} {selected.length === 1 ? "elegida" : "elegidas"} · {formatDuration(totalDuration)}
-              </span>
-              <button onClick={clear} className="text-neutral-600 hover:text-neutral-300">
-                quitar
-              </button>
+            {/* Minimalista: solo lo que se puede hacer ahora. Sin nada elegido, solo × */}
+            <span className="flex shrink-0 items-baseline gap-5 tabular-nums">
+              {sending ? (
+                <span>enviando…</span>
+              ) : locked ? (
+                <span>descargando · quedan {pending}</span>
+              ) : (
+                selected.length > 0 && (
+                  <button onClick={handleDownload} className="text-neutral-100 transition-colors hover:text-white">
+                    descargar {selected.length} · {formatDuration(totalDuration)} →
+                  </button>
+                )
+              )}
               <button
-                onClick={handleDownload}
-                disabled={selected.length === 0 || sending || locked}
-                className="text-neutral-100 hover:text-white disabled:text-neutral-700"
+                onClick={dismiss}
+                className="-my-1 px-1 text-base leading-none text-neutral-600 transition-colors hover:text-neutral-200"
+                aria-label="Quitar resultados"
+                title="Quitar resultados"
               >
-                {sending
-                  ? "enviando…"
-                  : locked
-                    ? `descargando · quedan ${pending}`
-                    : `descargar ${selected.length} →`}
+                ×
               </button>
             </span>
           </div>

@@ -150,7 +150,9 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      - Buscar un artista ("canserbero"): salen sus canciones.
    - El enlace de cada una dice "youtube music ↗" y abre `music.youtube.com`. (Se probó una etiqueta "recomendada"
      en la primera; sobra porque todo sale de YouTube Music.)
-   - "descargar N →" va arriba, junto a "N elegidas". Al descargar, los resultados **se quedan**: se desmarcan y
+   - Cabecera mínima: a la izquierda la búsqueda; a la derecha solo "descargar N · duración →" (si hay algo elegido)
+     y × para quitar. × hace desaparecer los resultados con un fundido hacia arriba (al instante con "reducir
+     movimiento"). Al descargar, los resultados **se quedan**: se desmarcan y
      cada canción enviada muestra su estado en su fila (en cola · 45 % con la línea de progreso · lista · error);
      mientras quede algo en la cola no se puede elegir ni enviar nada más (el botón dice "descargando · quedan N").
    - El botón flotante para subir / bajar aparece en cualquier pantalla en cuanto queda más de media pantalla fuera
