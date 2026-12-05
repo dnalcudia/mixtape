@@ -93,96 +93,93 @@ export default function UrlPreview() {
   const totalDuration = selected.reduce((sum, r) => sum + (r.duration ?? 0), 0);
 
   return (
-    <section className="flex flex-col gap-6">
-      <form onSubmit={handleSubmit} className="flex gap-2">
+    <section className="flex flex-col gap-10">
+      <form onSubmit={handleSubmit} className="flex items-center gap-4 border-b border-neutral-800 focus-within:border-neutral-500">
         <input
           type="url"
           required
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="Pega el enlace de una canción o playlist de YouTube"
-          className="flex-1 rounded-lg border border-neutral-300 bg-transparent px-4 py-2 outline-none focus:border-neutral-500 dark:border-neutral-700"
+          placeholder="enlace de youtube"
+          className="flex-1 bg-transparent py-3 outline-none placeholder:text-neutral-600"
+          aria-label="Enlace de YouTube"
         />
         <button
           type="submit"
           disabled={status.state === "loading"}
-          className="rounded-lg bg-neutral-900 px-5 py-2 font-medium text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900"
+          className="text-neutral-400 hover:text-white disabled:text-neutral-600"
         >
-          {status.state === "loading" ? "Buscando…" : "Ver"}
+          {status.state === "loading" ? "buscando…" : "ver"}
         </button>
       </form>
 
-      {status.state === "error" && <p className="text-red-600">{status.message}</p>}
+      {status.state === "error" && <p className="text-red-400">{status.message}</p>}
 
       {status.state === "ready" && (
-        <div className="flex flex-col gap-3">
-          <div className="flex items-baseline justify-between gap-4">
-            <h2 className="truncate text-lg font-semibold">
-              {status.kind === "playlist" ? `Playlist: ${status.title}` : "Canción"}
-            </h2>
-            <span className="shrink-0 text-sm text-neutral-500">
-              {selected.length} de {rows.length} · {formatDuration(totalDuration)}
+        <div className="flex flex-col gap-4">
+          <div className="flex items-baseline justify-between gap-4 text-neutral-500">
+            <span className="truncate">
+              {status.kind === "playlist" ? status.title : "canción"}
+            </span>
+            <span className="shrink-0 tabular-nums">
+              {selected.length}/{rows.length} · {formatDuration(totalDuration)}
             </span>
           </div>
 
           {rows.length > 1 && (
-            <label className="flex items-center gap-2 text-sm text-neutral-500">
+            <label className="flex w-fit cursor-pointer items-center gap-3 text-neutral-500 hover:text-neutral-300">
               <input
                 type="checkbox"
                 checked={allSelected}
                 onChange={(e) => setRows(rows.map((r) => ({ ...r, selected: e.target.checked })))}
+                className="accent-neutral-200"
               />
-              Seleccionar todas
+              todas
             </label>
           )}
 
-          <ul className="flex flex-col divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+          <ul className="flex flex-col">
             {rows.map((row) => (
-              <li key={row.id} className="flex items-center gap-3 px-4 py-3">
+              <li
+                key={row.id}
+                className={`flex items-center gap-3 border-t border-neutral-900 py-2.5 ${row.selected ? "" : "opacity-40"}`}
+              >
                 <input
                   type="checkbox"
                   checked={row.selected}
                   onChange={(e) => updateRow(row.id, { selected: e.target.checked })}
                   aria-label={`Seleccionar ${row.title}`}
+                  className="accent-neutral-200"
                 />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <input
                     value={row.title}
                     onChange={(e) => updateRow(row.id, { title: e.target.value })}
-                    className="truncate bg-transparent font-medium outline-none"
+                    title={`YouTube: ${row.originalTitle}`} // título original al pasar el ratón
+                    className="truncate bg-transparent text-neutral-100 outline-none"
                     aria-label="Título"
                   />
                   <input
                     value={row.artist}
                     onChange={(e) => updateRow(row.id, { artist: e.target.value })}
-                    className="truncate bg-transparent text-sm text-neutral-500 outline-none"
+                    className="truncate bg-transparent text-neutral-500 outline-none"
                     aria-label="Artista"
                   />
-                  {/* Título original de YouTube, por si la limpieza se equivocó */}
-                  {row.originalTitle !== row.title && (
-                    <span className="truncate text-xs text-neutral-400" title={row.originalTitle}>
-                      YouTube: {row.originalTitle}
-                    </span>
-                  )}
-                  {row.duplicate && (
-                    <span className="text-xs text-amber-600">Duplicada: otra versión ya está en la lista</span>
-                  )}
                 </div>
-                <span className="font-mono text-sm text-neutral-500">
-                  {formatDuration(row.duration)}
-                </span>
+                {row.duplicate && <span className="text-xs text-neutral-500">duplicada</span>}
+                <span className="tabular-nums text-neutral-500">{formatDuration(row.duration)}</span>
               </li>
             ))}
           </ul>
 
-          <div className="flex items-center justify-end gap-4">
-            {queueError && <p className="text-sm text-red-600">{queueError}</p>}
+          <div className="flex items-center justify-end gap-4 border-t border-neutral-900 pt-4">
+            {queueError && <p className="text-red-400">{queueError}</p>}
             <button
               onClick={handleDownload}
               disabled={selected.length === 0 || sending}
-              className="rounded-lg bg-neutral-900 px-5 py-2 font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+              className="text-neutral-200 hover:text-white disabled:text-neutral-600"
             >
-              {sending ? "Enviando…" : `Descargar ${selected.length}`}
+              {sending ? "enviando…" : `descargar ${selected.length} →`}
             </button>
           </div>
         </div>
