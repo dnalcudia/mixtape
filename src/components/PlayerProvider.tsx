@@ -8,6 +8,7 @@
 import { createContext, use, useEffect, useRef, useState } from "react";
 import Player from "./Player";
 import ScrollButton from "./ScrollButton";
+import Waves from "./Waves";
 
 // Lo mínimo que necesita el reproductor de cada canción
 export type PlayerTrack = {
@@ -57,6 +58,10 @@ function shuffle<T>(items: T[]): T[] {
 export default function PlayerProvider({ children }: { children: React.ReactNode }) {
   // Un solo <audio> para toda la app. useRef guarda el elemento sin provocar renderizados.
   const audioRef = useRef<HTMLAudioElement>(null);
+  // Web Audio: el sonido del <audio> pasa por un analizador antes de llegar a los altavoces.
+  // Así las ondas pueden "escuchar" la canción.
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
   const [queue, setQueue] = useState<PlayerTrack[]>([]); // en el orden en que van a sonar
   const [order, setOrder] = useState<PlayerTrack[]>([]); // la misma cola en el orden de la lista
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -66,10 +71,28 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   const current = queue.find((t) => t.id === currentId) ?? null;
   const index = queue.findIndex((t) => t.id === currentId);
 
+  // Monta el circuito de audio la primera vez que suena algo. Tiene que ser tras un clic:
+  // los navegadores no dejan crear audio sin que el usuario haya interactuado.
+  //   <audio> → MediaElementSource → AnalyserNode → altavoces (destination)
+  // Ojo: una vez conectado, el sonido SOLO sale por este circuito; por eso hay que llegar a destination.
+  function connectAnalyser(audio: HTMLAudioElement) {
+    if (!audioContextRef.current) {
+      const context = new AudioContext();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 2048; // 1024 bandas de frecuencia de ~23 Hz cada una
+      analyser.smoothingTimeConstant = 0.75;
+      context.createMediaElementSource(audio).connect(analyser).connect(context.destination);
+      audioContextRef.current = context;
+      analyserRef.current = analyser;
+    }
+    if (audioContextRef.current.state === "suspended") audioContextRef.current.resume();
+  }
+
   // Carga una canción en el <audio> y empieza a sonar.
   function load(track: PlayerTrack) {
     const audio = audioRef.current;
     if (!audio) return;
+    connectAnalyser(audio);
     // Opus suena en Chrome y Firefox; si el navegador no lo admite, el servidor lo convierte a MP3 al vuelo.
     const needsMp3 = track.codec === "opus" && audio.canPlayType('audio/ogg; codecs="opus"') === "";
     audio.src = `/api/tracks/${track.id}/audio${needsMp3 ? "?format=mp3" : ""}`;
@@ -174,7 +197,12 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   return (
     <PlayerContext value={{ currentId, playing, shuffleOn, startQueue, toggle, removeTrack }}>
       {/* Con el reproductor abierto se deja hueco abajo para que no tape el final de la página */}
-      <div className={`flex flex-1 flex-col ${current ? "pb-20" : ""}`}>{children}</div>
+      <Waves analyser={analyserRef} playing={playing} seed={current?.title ?? null} />
+      {/* relative + z-10: el contenido queda por encima de las ondas */}
+      {/* waves-on: halo oscuro alrededor del texto mientras suenan las ondas, para que se siga leyendo */}
+      <div className={`relative z-10 flex flex-1 flex-col ${current ? "pb-20" : ""} ${playing ? "waves-on" : ""}`}>
+        {children}
+      </div>
 
       {/* El elemento de audio no se ve: lo maneja el código. Sus eventos actualizan el estado. */}
       <audio

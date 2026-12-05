@@ -39,7 +39,7 @@ export default function Player(props: Props) {
   const progress = duration ? Math.min(time / duration, 1) : 0;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 border-t border-neutral-900 bg-[#0a0a0a] text-sm">
+    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-900 bg-[#0a0a0a] text-sm">
       {/* Línea de progreso: clic para saltar a ese punto */}
       <div
         className="group h-3 -translate-y-1.5 cursor-pointer"

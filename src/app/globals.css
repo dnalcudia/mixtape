@@ -15,3 +15,13 @@ body {
   color: #e5e5e5;
   font-family: var(--font-sans), system-ui, sans-serif;
 }
+
+/* Con las ondas de fondo, el texto lleva un halo del color del fondo: se lee aunque una onda pase por detrás.
+   Los <input> no heredan el estilo del contenedor: hay que nombrarlos. */
+.waves-on,
+.waves-on input {
+  text-shadow:
+    0 0 3px #0a0a0a,
+    0 0 8px #0a0a0a,
+    0 0 14px #0a0a0a;
+}
