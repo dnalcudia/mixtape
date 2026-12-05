@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import type { ApiError, Track, UrlInfo } from "@/lib/types";
+import { ErrorDetail } from "./DownloadQueue";
 
 // Una fila de la vista previa: la canción más lo que el usuario puede cambiar.
 type PreviewRow = Track & { selected: boolean; duplicate: boolean };
@@ -178,6 +179,7 @@ export default function UrlPreview() {
         className="flex items-center gap-4 border-b border-neutral-800 focus-within:border-neutral-500"
       >
         <input
+          data-own-focus
           type="text"
           required
           value={url}
@@ -197,7 +199,7 @@ export default function UrlPreview() {
 
       {status.state === "error" && (
         <p className="flex justify-between gap-4 text-red-400">
-          {status.message}
+          <ErrorDetail message={status.message} />
           <button onClick={clear} className="text-neutral-600 hover:text-neutral-300">
             quitar
           </button>

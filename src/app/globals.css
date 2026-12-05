@@ -65,9 +65,19 @@ input[type="checkbox"]:disabled {
   cursor: default;
   opacity: 0.4;
 }
+/* Foco de teclado, igual en toda la app. :focus-visible solo se activa al navegar con el teclado
+   (Tab), no al hacer clic: así no aparecen contornos al usar el ratón. */
+:where(a, button, select, summary, [role="slider"], [tabindex]):focus-visible,
 input[type="checkbox"]:focus-visible {
-  outline: 2px solid #737373;
-  outline-offset: 2px;
+  outline: 1.5px solid #737373;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+/* Campos de texto sin línea propia (títulos editables de cada fila): una línea fina debajo al enfocarlos.
+   Los que ya dibujan su propia línea o caja llevan data-own-focus. */
+input:not([type="checkbox"]):not([data-own-focus]):focus-visible {
+  outline: none;
+  box-shadow: 0 1px 0 #525252;
 }
 
 /* La barra de elegidas sube desde abajo; el menú aparece creciendo un poco */

@@ -316,6 +316,20 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     navigator.mediaSession.setActionHandler("previoustrack", () => controlsRef.current.previous());
   }, [current]);
 
+  // Título de la pestaña con lo que suena: "▶ malibú — Mixtape". Next vuelve a poner el título de la
+  // página al navegar, así que se vigila el <title> (MutationObserver) y se repone el nuestro.
+  useEffect(() => {
+    const base = "Mixtape";
+    const wanted = current ? `${playing ? "▶" : "❚❚"} ${current.title} — ${base}` : base;
+    const apply = () => {
+      if (document.title !== wanted) document.title = wanted;
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { subtree: true, childList: true, characterData: true });
+    return () => observer.disconnect();
+  }, [current, playing]);
+
   return (
     <PlayerContext value={{ currentId, playing, shuffleOn, startQueue, toggle, removeTrack }}>
       {/* Con el reproductor abierto se deja hueco abajo para que no tape el final de la página */}
@@ -355,9 +369,8 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
           queueLength={queue.length}
           shuffle={shuffleOn}
           crossfade={crossfade}
-          onCrossfade={() =>
-            saveCrossfade(CROSSFADE_OPTIONS[(CROSSFADE_OPTIONS.indexOf(crossfade) + 1) % CROSSFADE_OPTIONS.length])
-          }
+          crossfadeOptions={CROSSFADE_OPTIONS}
+          onCrossfade={saveCrossfade}
           onToggle={toggle}
           onNext={() => next()}
           onPrevious={previous}

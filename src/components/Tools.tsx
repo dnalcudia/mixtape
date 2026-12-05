@@ -63,7 +63,7 @@ export default function Tools() {
   return (
     <div className="flex flex-col gap-10">
       <div className="flex flex-col gap-2">
-        <h1 className="text-neutral-100">herramientas</h1>
+        <h1 className="text-base text-neutral-100">herramientas</h1>
         <p className="text-neutral-500">
           Mixtape usa dos programas externos. YouTube cambia a menudo: si una descarga falla, lo primero es actualizar
           yt-dlp.

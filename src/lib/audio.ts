@@ -3,6 +3,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { AUDIO_DIR } from "./paths";
+import { friendlyToolError } from "./friendlyError";
 
 // Volumen objetivo para todas las canciones al exportar (estándar de Spotify/YouTube).
 export const TARGET_LUFS = -14;
@@ -21,20 +22,21 @@ export type Loudness = {
 type DownloadResult = { filePath: string; codec: string };
 
 // Descarga el mejor audio sin convertirlo. onProgress recibe 0–100.
-export function downloadAudio(
-  url: string,
-  onProgress: (percent: number) => void,
-): Promise<DownloadResult> {
+export function downloadAudio(url: string, onProgress: (percent: number) => void): Promise<DownloadResult> {
   const args = [
-    "-f", "bestaudio", // la mejor pista de audio (normalmente Opus ~160 kbps)
+    "-f",
+    "bestaudio", // la mejor pista de audio (normalmente Opus ~160 kbps)
     "-x", // quedarse solo con el audio, sin recodificar (webm → .opus)
     "--no-playlist",
     "--no-warnings",
     "--progress", // --print activa el modo silencioso; esto vuelve a mostrar el progreso
     "--newline", // una línea por actualización de progreso
-    "--progress-template", "download:PROGRESS %(progress._percent_str)s",
-    "--print", "after_move:FILE %(filepath)s",
-    "-o", path.join(AUDIO_DIR, "%(id)s.%(ext)s"),
+    "--progress-template",
+    "download:PROGRESS %(progress._percent_str)s",
+    "--print",
+    "after_move:FILE %(filepath)s",
+    "-o",
+    path.join(AUDIO_DIR, "%(id)s.%(ext)s"),
     url,
   ];
 
@@ -57,11 +59,10 @@ export function downloadAudio(
     });
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
 
-    child.on("error", reject); // p. ej. yt-dlp no instalado
+    // Errores traducidos a algo comprensible (ver friendlyError.ts)
+    child.on("error", (err: NodeJS.ErrnoException) => reject(new Error(friendlyToolError("yt-dlp", "", err.code))));
     child.on("close", (code) => {
-      if (code !== 0 || !filePath) {
-        return reject(new Error(stderr.trim().split("\n").pop() || "yt-dlp falló"));
-      }
+      if (code !== 0 || !filePath) return reject(new Error(friendlyToolError("yt-dlp", stderr)));
       const ext = path.extname(filePath).slice(1);
       resolve({ filePath, codec: ext === "m4a" ? "aac" : ext });
     });
@@ -77,11 +78,11 @@ export function measureLoudness(filePath: string): Promise<Loudness> {
     const child = spawn("ffmpeg", args);
     let stderr = "";
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
-    child.on("error", reject);
+    child.on("error", (err: NodeJS.ErrnoException) => reject(new Error(friendlyToolError("ffmpeg", "", err.code))));
     child.on("close", (code) => {
       // ffmpeg imprime el JSON del análisis al final de stderr
       const json = stderr.slice(stderr.lastIndexOf("{"), stderr.lastIndexOf("}") + 1);
-      if (code !== 0 || !json) return reject(new Error("ffmpeg no pudo medir el volumen"));
+      if (code !== 0 || !json) return reject(new Error(friendlyToolError("ffmpeg", stderr)));
       const m = JSON.parse(json);
       resolve({
         integrated: Number(m.input_i),

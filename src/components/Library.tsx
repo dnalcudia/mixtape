@@ -81,6 +81,9 @@ function saveSort({ key, direction }: Sort) {
   sortListeners.forEach((listener) => listener());
 }
 
+// Datos técnicos de cada fila (LUFS, MB): ocultos hasta pasar el ratón o llevar el foco a la fila
+const TECH_DETAIL = "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100";
+
 export type LibraryFolder = {
   id: number;
   name: string;
@@ -264,9 +267,7 @@ export default function Library({ tracks, folders, folderId }: Props) {
     });
   }
 
-  if (tracks.length === 0 && folders.length === 0) {
-    return <p className="text-neutral-600">la biblioteca está vacía</p>;
-  }
+  if (tracks.length === 0 && folders.length === 0) return <EmptyLibrary />;
   if (folderId !== null && !folder) {
     return (
       <p className="text-neutral-600">
@@ -335,6 +336,7 @@ export default function Library({ tracks, folders, folderId }: Props) {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={folder ? `buscar en «${folder.name}»` : "buscar en toda la biblioteca"}
+        data-own-focus
         className="border-b border-neutral-800 bg-transparent py-3 outline-none placeholder:text-neutral-600 focus:border-neutral-500"
         aria-label="Buscar en la biblioteca"
       />
@@ -387,106 +389,105 @@ export default function Library({ tracks, folders, folderId }: Props) {
         </div>
       )}
 
-      <div className="flex flex-col gap-4">
-        {showFolders && (
-          <button
-            onClick={toggleLoose}
-            className="group flex w-fit items-center gap-2 text-neutral-500 hover:text-neutral-200"
-            aria-expanded={!looseCollapsed}
-          >
-            {/* La flecha gira 90° al desplegar */}
-            <span
-              className={`inline-block text-neutral-600 transition-transform duration-300 ease-out group-hover:text-neutral-300 motion-reduce:transition-none ${looseCollapsed ? "" : "rotate-90"}`}
+      {/* En la raíz sin canciones sueltas, la sección entera sobra */}
+      {!(showFolders && loose.length === 0) && (
+        <div className="flex flex-col gap-4">
+          {showFolders && (
+            <button
+              onClick={toggleLoose}
+              className="group flex w-fit items-center gap-2 text-neutral-500 hover:text-neutral-200"
+              aria-expanded={!looseCollapsed}
             >
-              ›
-            </span>
-            canciones sueltas
-            {/* Plegada: el número se ve en el título, porque la cabecera de la lista queda oculta */}
-            <span
-              className={`tabular-nums text-neutral-600 transition-opacity duration-300 ${looseCollapsed ? "opacity-100" : "opacity-0"}`}
-            >
-              {loose.length}
-            </span>
-          </button>
-        )}
+              {/* La flecha gira 90° al desplegar */}
+              <span
+                className={`inline-block text-neutral-600 transition-transform duration-300 ease-out group-hover:text-neutral-300 motion-reduce:transition-none ${looseCollapsed ? "" : "rotate-90"}`}
+              >
+                ›
+              </span>
+              canciones sueltas
+              {/* Plegada: el número se ve en el título, porque la cabecera de la lista queda oculta */}
+              <span
+                className={`tabular-nums text-neutral-600 transition-opacity duration-300 ${looseCollapsed ? "opacity-100" : "opacity-0"}`}
+              >
+                {loose.length}
+              </span>
+            </button>
+          )}
 
-        {/* Plegada: alto 0. overflow-clip recorta el contenido sin crear un contenedor de scroll
+          {/* Plegada: alto 0. overflow-clip recorta el contenido sin crear un contenedor de scroll
             (así la barra "sticky" de elegidas sigue funcionando). La animación la hace toggleLoose. */}
-        <div
-          ref={looseRef}
-          className={collapsed ? "h-0 overflow-clip opacity-0" : ""}
-          inert={collapsed} // plegada: no se puede llegar a ella con el tabulador
-        >
-          <div className="flex flex-col gap-4">
-            {visible.length > 1 && (
-              <SortControl sort={sort} addedLabel={folder ? "carpeta" : "añadidas"} onChange={saveSort} />
-            )}
-            <div className="flex items-baseline justify-between gap-4">
-              <label className="flex items-center gap-3 tabular-nums text-neutral-500">
-                <input
-                  type="checkbox"
-                  checked={allSelected}
-                  // Algunas elegidas, no todas: guion. "indeterminate" solo existe como propiedad, no como atributo HTML
-                  ref={(el) => {
-                    if (el) el.indeterminate = selected.length > 0 && !allSelected;
-                  }}
-                  disabled={visible.length === 0}
-                  onChange={(e) => selectAll(e.target.checked)}
-
-                  aria-label="Elegir todas"
-                />
-                <span>
-                  {visible.length} {visible.length === 1 ? "canción" : "canciones"} · {formatTotal(totalDuration)} ·{" "}
-                  {formatSize(totalSize)}
-                </span>
-              </label>
+          <div
+            ref={looseRef}
+            className={collapsed ? "h-0 overflow-clip opacity-0" : ""}
+            inert={collapsed} // plegada: no se puede llegar a ella con el tabulador
+          >
+            <div className="flex flex-col gap-4">
+              {visible.length > 1 && (
+                <SortControl sort={sort} addedLabel={folder ? "carpeta" : "añadidas"} onChange={saveSort} />
+              )}
               {visible.length > 0 && (
-                <div className="flex gap-5">
-                  <button
-                    onClick={() => player.startQueue(visible, null, false)}
-                    className="text-neutral-300 hover:text-white"
-                  >
-                    ▶ reproducir
-                  </button>
-                  <button
-                    onClick={() => player.startQueue(visible, null, true)}
-                    className="text-neutral-500 hover:text-white"
-                  >
-                    aleatorio
-                  </button>
+                <div className="flex items-baseline justify-between gap-4">
+                  <label className="flex items-center gap-3 tabular-nums text-neutral-500">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      // Algunas elegidas, no todas: guion. "indeterminate" solo existe como propiedad, no como atributo HTML
+                      ref={(el) => {
+                        if (el) el.indeterminate = selected.length > 0 && !allSelected;
+                      }}
+                      onChange={(e) => selectAll(e.target.checked)}
+                      aria-label="Elegir todas"
+                    />
+                    <span>
+                      {visible.length} {visible.length === 1 ? "canción" : "canciones"} · {formatTotal(totalDuration)} ·{" "}
+                      {formatSize(totalSize)}
+                    </span>
+                  </label>
+                  {
+                    <div className="flex gap-5">
+                      <button
+                        onClick={() => player.startQueue(visible, null, false)}
+                        className="text-neutral-300 hover:text-white"
+                      >
+                        ▶ reproducir
+                      </button>
+                      <button
+                        onClick={() => player.startQueue(visible, null, true)}
+                        className="text-neutral-500 hover:text-white"
+                      >
+                        aleatorio
+                      </button>
+                    </div>
+                  }
                 </div>
               )}
+
+              <ul className="flex flex-col">
+                {visible.map((track) => (
+                  <TrackRow
+                    key={track.id}
+                    track={track}
+                    duplicate={isDuplicate(track)}
+                    selected={selectedIds.has(track.id)}
+                    selecting={selected.length > 0}
+                    onSelect={(on) => toggleSelected(track.id, on)}
+                    isCurrent={track.id === player.currentId}
+                    isPlaying={track.id === player.currentId && player.playing}
+                    onPlay={() => play(track)}
+                    onDelete={() => player.removeTrack(track.id)}
+                  />
+                ))}
+              </ul>
+
+              {visible.length === 0 && (
+                <p className="text-neutral-600">
+                  {q ? "sin resultados" : "carpeta vacía: elige canciones en la biblioteca y «añadir a»"}
+                </p>
+              )}
             </div>
-
-            <ul className="flex flex-col">
-              {visible.map((track) => (
-                <TrackRow
-                  key={track.id}
-                  track={track}
-                  duplicate={isDuplicate(track)}
-                  selected={selectedIds.has(track.id)}
-                  selecting={selected.length > 0}
-                  onSelect={(on) => toggleSelected(track.id, on)}
-                  isCurrent={track.id === player.currentId}
-                  isPlaying={track.id === player.currentId && player.playing}
-                  onPlay={() => play(track)}
-                  onDelete={() => player.removeTrack(track.id)}
-                />
-              ))}
-            </ul>
-
-            {visible.length === 0 && (
-              <p className="text-neutral-600">
-                {q
-                  ? "sin resultados"
-                  : folder
-                    ? "carpeta vacía: elige canciones en la biblioteca y «añadir a»"
-                    : "todas las canciones están en alguna carpeta"}
-              </p>
-            )}
           </div>
         </div>
-      </div>
+      )}
 
       {selected.length > 0 && (
         <SelectionBar
@@ -611,17 +612,33 @@ function TrackRow({
       >
         {confirming ? "¿borrar?" : "borrar"}
       </button>
-      {/* Volumen medido, peso del archivo y duración, en columnas de ancho fijo para que se alineen */}
+      {/* Volumen medido, peso del archivo y duración, en columnas de ancho fijo para que se alineen.
+          Volumen y peso son datos técnicos: solo se ven al pasar el ratón (o con el foco en la fila). */}
       <span
-        className="w-[4.5rem] whitespace-nowrap text-right tabular-nums text-neutral-600"
+        className={`w-[4.5rem] whitespace-nowrap text-right tabular-nums text-neutral-600 ${TECH_DETAIL}`}
         title="Volumen medido (se llevará a −14 LUFS al exportar)"
       >
         {track.loudness.toFixed(1)} LUFS
       </span>
-      <span className="w-14 text-right tabular-nums text-neutral-600" title="Peso del archivo">
+      <span className={`w-14 text-right tabular-nums text-neutral-600 ${TECH_DETAIL}`} title="Peso del archivo">
         {formatSize(track.size, 1)}
       </span>
       <span className="w-10 text-right tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
     </li>
+  );
+}
+
+// Primera vez (biblioteca vacía): una sola frase que dice qué hacer
+export function EmptyLibrary() {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-neutral-300">aún no hay canciones</p>
+      <p className="text-neutral-600">
+        pega un enlace de YouTube o busca una canción en{" "}
+        <Link href="/" transitionTypes={["nav-back"]} className="text-neutral-300 hover:text-white">
+          descargar →
+        </Link>
+      </p>
+    </div>
   );
 }
