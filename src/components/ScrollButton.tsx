@@ -12,8 +12,8 @@ export default function ScrollButton({ raised }: { raised: boolean }) {
   useEffect(() => {
     function update() {
       const scrollable = document.documentElement.scrollHeight - window.innerHeight;
-      // Solo merece la pena si hay más de una pantalla y media de contenido por recorrer
-      if (scrollable < window.innerHeight * 1.5) setDirection(null);
+      // Aparece en cualquier pantalla en cuanto queda más de media pantalla de contenido fuera de la vista
+      if (scrollable < window.innerHeight * 0.5) setDirection(null);
       else setDirection(window.scrollY > scrollable / 2 ? "up" : "down");
     }
     update();

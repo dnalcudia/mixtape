@@ -147,7 +147,13 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      sped up y nightcore, salvo que la búsqueda pida alguna de esas versiones. Hasta 20, en una sola página.
      - Buscar una canción ("bad bunny tití me preguntó"): sale su versión de YouTube Music.
      - Buscar un artista ("canserbero"): salen sus canciones.
-   - La primera lleva **"recomendada"**; el enlace de cada una dice "youtube music ↗" y abre `music.youtube.com`.
+   - El enlace de cada una dice "youtube music ↗" y abre `music.youtube.com`. (Se probó una etiqueta "recomendada"
+     en la primera; sobra porque todo sale de YouTube Music.)
+   - "descargar N →" va arriba, junto a "N elegidas". Al descargar, los resultados **se quedan**: se desmarcan y
+     cada canción enviada muestra su estado en su fila (en cola · 45 % con la línea de progreso · lista · error);
+     mientras se baja, su casilla no se puede tocar.
+   - El botón flotante para subir / bajar aparece en cualquier pantalla en cuanto queda más de media pantalla fuera
+     de la vista.
    - Si no hay ninguna que encaje, se buscan **vídeos de YouTube** (paginados como antes), con la nota
      "no está en YouTube Music · vídeos de YouTube".
    - Abajo, "buscar en vídeos de YouTube" repite la búsqueda en vídeos (directos, remixes, lo que no está en Music).
