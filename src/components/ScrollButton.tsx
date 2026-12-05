@@ -38,6 +38,7 @@ export default function ScrollButton({ raised }: { raised: boolean }) {
       }
       className={`fixed right-6 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-neutral-800 bg-[#0a0a0a] text-neutral-500 transition-[bottom] hover:border-neutral-600 hover:text-neutral-200 ${raised ? "bottom-24" : "bottom-6"}`}
       aria-label={direction === "up" ? "Ir al principio" : "Ir al final"}
+      style={{ viewTransitionName: "scroll-button" }} // capa propia en las transiciones (ver globals.css)
     >
       {direction === "up" ? "↑" : "↓"}
     </button>
