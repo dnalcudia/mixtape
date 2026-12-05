@@ -24,6 +24,7 @@ function toRows(tracks: Track[], selectAll: boolean): PreviewRow[] {
 }
 
 const PLAYLIST_PAGE_SIZE = 25;
+const SEARCH_PAGE_SIZE = 10; // YouTube Music trae hasta 20 de golpe: se ven de 10 en 10
 
 // Parte una lista en páginas: { 1: [primeras 25], 2: [siguientes 25], … }
 function toPages(rows: PreviewRow[], size: number): Record<number, PreviewRow[]> {
@@ -66,7 +67,11 @@ export default function UrlPreview() {
   const [sending, setSending] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
   // Estado de cada canción en la cola de descargas, por id: así cada resultado muestra si se está bajando
-  const jobs = new Map(useQueueJobs().map((job) => [job.id, job]));
+  const queue = useQueueJobs();
+  const jobs = new Map(queue.map((job) => [job.id, job]));
+  // Mientras quede algo por bajar no se puede elegir ni enviar nada más: primero que termine la cola entera
+  const pending = queue.filter((job) => ["queued", "downloading", "measuring"].includes(job.status)).length;
+  const locked = pending > 0;
 
   const isSearch = status.state === "ready" && status.kind === "search";
   const isPlaylist = status.state === "ready" && status.kind === "playlist";
@@ -74,6 +79,8 @@ export default function UrlPreview() {
   const pageCount = Object.keys(pages).length;
   // YouTube Music llega en una sola página; los vídeos y las playlists largas se paginan
   const showPagination = (isSearch && source === "youtube") || pageCount > 1;
+  // Si todas las páginas ya están cargadas se sabe cuántas hay ("página 1 de 2"); con vídeos, no
+  const knownTotal = isPlaylist || source === "youtube-music";
 
   const rows = pages[page] ?? [];
   const allRows = Object.values(pages).flat();
@@ -122,7 +129,14 @@ export default function UrlPreview() {
     // Una playlist llega entera: se divide aquí en páginas (los duplicados se buscan en toda la lista).
     // Una búsqueda llega página a página desde el servidor.
     const loaded = toRows(data.tracks, data.kind !== "search");
-    setPages(data.kind === "playlist" ? toPages(loaded, PLAYLIST_PAGE_SIZE) : { 1: loaded });
+    // Las de YouTube Music también llegan todas juntas y se reparten aquí; los vídeos llegan página a página
+    setPages(
+      data.kind === "playlist"
+        ? toPages(loaded, PLAYLIST_PAGE_SIZE)
+        : data.source === "youtube-music"
+          ? toPages(loaded, SEARCH_PAGE_SIZE)
+          : { 1: loaded },
+    );
     setHasMore(data.hasMore ?? false);
     setStatus({
       state: "ready",
@@ -252,10 +266,14 @@ export default function UrlPreview() {
               </button>
               <button
                 onClick={handleDownload}
-                disabled={selected.length === 0 || sending}
+                disabled={selected.length === 0 || sending || locked}
                 className="text-neutral-100 hover:text-white disabled:text-neutral-700"
               >
-                {sending ? "enviando…" : `descargar ${selected.length} →`}
+                {sending
+                  ? "enviando…"
+                  : locked
+                    ? `descargando · quedan ${pending}`
+                    : `descargar ${selected.length} →`}
               </button>
             </span>
           </div>
@@ -276,8 +294,15 @@ export default function UrlPreview() {
           )}
 
           {rows.length > 1 && (
-            <label className="flex w-fit cursor-pointer items-center gap-3 text-neutral-500 hover:text-neutral-300">
-              <input type="checkbox" checked={allSelected} onChange={(e) => selectAll(e.target.checked)} />
+            <label
+              className={`flex w-fit items-center gap-3 text-neutral-500 ${locked ? "" : "cursor-pointer hover:text-neutral-300"}`}
+            >
+              <input
+                type="checkbox"
+                checked={allSelected}
+                disabled={locked}
+                onChange={(e) => selectAll(e.target.checked)}
+              />
               {isSearch ? "todas en esta página" : "todas"}
             </label>
           )}
@@ -285,7 +310,6 @@ export default function UrlPreview() {
           <ul className={`flex flex-col ${loadingPage ? "opacity-40" : ""}`}>
             {rows.map((row) => {
               const job = jobs.get(row.id);
-              const busy = job && ["queued", "downloading", "measuring"].includes(job.status);
               return (
                 <li
                   key={row.id}
@@ -295,7 +319,7 @@ export default function UrlPreview() {
                   <input
                     type="checkbox"
                     checked={row.selected}
-                    disabled={busy}
+                    disabled={locked}
                     onChange={(e) => updateRow(row.id, { selected: e.target.checked })}
                     aria-label={`Seleccionar ${row.title}`}
                   />
@@ -369,7 +393,7 @@ export default function UrlPreview() {
                   >
                     ←
                   </button>
-                  <span>{loadingPage ? "…" : isPlaylist ? `página ${page} de ${pageCount}` : `página ${page}`}</span>
+                  <span>{loadingPage ? "…" : knownTotal ? `página ${page} de ${pageCount}` : `página ${page}`}</span>
                   <button
                     onClick={() => goToPage(page + 1)}
                     disabled={(!hasMore && !pages[page + 1]) || loadingPage}
@@ -378,7 +402,10 @@ export default function UrlPreview() {
                     →
                   </button>
                 </span>
-              ) : isSearch && source === "youtube-music" ? (
+              ) : (
+                <span />
+              )}
+              {isSearch && source === "youtube-music" && (
                 // ¿Buscas un directo, un remix o algo que no está en YouTube Music?
                 <button
                   onClick={() => status.state === "ready" && load(status.title, true)}
@@ -386,7 +413,7 @@ export default function UrlPreview() {
                 >
                   buscar en vídeos de YouTube
                 </button>
-              ) : null}
+              )}
             </div>
           )}
         </div>
