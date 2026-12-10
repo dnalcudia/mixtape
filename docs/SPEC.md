@@ -77,6 +77,10 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 - Aleatorio (baraja de Fisher-Yates): activarlo baraja todo menos la actual; desactivarlo vuelve al orden de la lista.
 - "Anterior" pasados 3 s vuelve al principio de la canción. Teclado: espacio, Mayús+→ / Mayús+←; teclas multimedia del Mac vía Media Session.
 - Se escucha al volumen igualado (−14 LUFS) bajando `audio.volume`; las canciones más suaves que −14 suenan tal cual (el navegador no sube de 1).
+- **Volumen general** en la barra: altavoz (silenciar / quitar silencio) y una barrita fina; Mayús+↑ / Mayús+↓ de 10 en 10 %.
+  Se recuerda entre visitas (localStorage); el silencio no. Es un GainNode al final del circuito (después del
+  analizador, así las ondas no se apagan al bajarlo), con curva al cuadrado porque el oído no oye el volumen en
+  línea recta, y una rampa de ~20 ms para que no haga clic.
 - `GET /api/tracks/[id]/audio` sirve el original con soporte de `Range` (saltos sin descargar todo). Con `?format=mp3` convierte al vuelo para navegadores sin Opus.
 
 ## Formatos de exportación
