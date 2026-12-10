@@ -334,7 +334,11 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   // Mayús+↑ / Mayús+↓ = volumen.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      // Solo se ignoran los campos donde se escribe. La barrita de volumen también es un <input> (type="range"),
+      // pero ahí no se escribe: si no se excluyera, justo después de usarla los atajos dejarían de funcionar.
+      const el = e.target;
+      const typing =
+        (el instanceof HTMLInputElement && el.type !== "range") || el instanceof HTMLTextAreaElement;
       if (typing || !audiosRef.current.some((a) => a?.src)) return;
       const action =
         e.code === "Space"
