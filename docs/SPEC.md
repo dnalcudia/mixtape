@@ -177,17 +177,24 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Se instala aparte, en un entorno de Python del proyecto: `npm run setup:analysis` (crea `.venv`, ignorado por
      Git). Essentia es AGPL: la app solo lo ejecuta como programa aparte, no lo incluye ni lo distribuye.
    - Se guardan en SQLite: código Camelot, confianza y BPM (columnas nuevas; vacías = sin analizar).
-   - **Biblioteca**: si hay canciones sin analizar, bajo el buscador sale "N sin tonalidad · analizar →".
+   - **Biblioteca**: bajo el buscador, siempre, "N sin tonalidad · analizar →"; si no falta ninguna, "todas las
+     canciones tienen tonalidad" con el botón desactivado.
      Al pulsar se analizan de 3 en 3 con progreso ("analizando 12/119 · título", línea fina) y "parar".
      Si sales de la biblioteca se para; al volver se sigue con las que falten. Si falta Essentia, lo dice y
      cómo instalarlo. Se hace con `POST /api/tracks/[id]/analyze` (Route Handler, no Server Action: las
      Server Actions van de una en una). Probado con la biblioteca real: 119 canciones en ~3 min.
-   - Cada fila muestra su código ("8A") junto a la duración; la tonalidad en palabras, el BPM y la confianza al
-     pasar el ratón. Las que no están analizadas no muestran nada.
+   - Cada fila muestra su código ("8A") junto a la duración. Al pasar el ratón por el código, una etiqueta al
+     instante (CSS, no el atributo title): "mi♭ menor · 123 bpm · 82 % seguro". Igual en exportar.
+     Las que no están analizadas no muestran nada.
      Con confianza baja (< 0.5) el código sale más tenue. "ordenar por" gana la columna "tono" (por la rueda).
-   - **Exportar**: opción "orden: carpeta (o biblioteca) · armónico". En armónico, las canciones elegidas se reordenan para que
-     cada cambio sea lo más suave posible (primero la tonalidad; a igualdad, el BPM más cercano) y la lista se
-     ve ya en ese orden, con el código de cada una. Debajo: "14 de 15 cambios en tonalidad compatible".
+   - **Exportar**: opción "orden: carpeta (o biblioteca) · armónico · por la rueda". Con orden por tono, la lista
+     se ve ya en el orden de exportación, con el código de cada una, y debajo qué hace el orden y cuántos cambios
+     "suenan en armonía" (de una canción a la siguiente la tonalidad es la misma o vecina en la rueda).
      Las que no están analizadas van al final, en su orden.
-   - El orden se calcula en el navegador: varios recorridos "voraces" (de cada canción, siempre a la más
+     - **armónico**: los menos saltos posibles (primero la tonalidad; a igualdad, el BPM más cercano). Tiende a
+       juntar muchas seguidas en la misma tonalidad.
+     - **por la rueda**: recorre la rueda en zigzag (1A 1B 2B 2A 3A 3B…), así la tonalidad cambia poco a poco.
+       Empieza después del hueco más grande de la rueda; dentro de cada tonalidad, BPM en "serpiente"
+       (una sube, la siguiente baja) para que el tempo también enlace.
+   - El orden armónico se calcula en el navegador: varios recorridos "voraces" (de cada canción, siempre a la más
      compatible que quede) y se queda el mejor, luego se pule con 2-opt (dar la vuelta a tramos si mejora).

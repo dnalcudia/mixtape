@@ -153,6 +153,44 @@ export function harmonicOrder<T extends Harmonic>(tracks: T[]): T[] {
   return [...twoOpt(best, costs, n).map((i) => keyed[i]), ...rest];
 }
 
+// ── Orden "por la rueda" ────────────────────────────────────────────────
+
+// La rueda en zigzag: 1A 1B 2B 2A 3A 3B 4B 4A … 12B 12A (y de 12A se vuelve a 1A).
+// Cada paso es compatible: o cambia la letra (misma hora) o avanza una hora con la misma letra.
+const WHEEL_PATH: string[] = Array.from({ length: 12 }, (_, i) => {
+  const n = i + 1;
+  return n % 2 ? [`${n}A`, `${n}B`] : [`${n}B`, `${n}A`];
+}).flat();
+
+// Recorre la rueda hora a hora, en el sentido del reloj: la tonalidad va cambiando poco a poco
+// en vez de quedarse mucho rato en la misma (lo que tiende a hacer harmonicOrder).
+// - Se empieza justo después del hueco más grande (las horas sin canciones), así los saltos quedan
+//   fuera del recorrido: se prueban las 24 salidas y gana la que más cambios compatibles deja.
+// - Dentro de cada tonalidad, por BPM en "serpiente": una sube y la siguiente baja, así el tempo
+//   también enlaza al pasar de una tonalidad a otra.
+// Las que no tienen tonalidad van al final, en su orden.
+export function wheelOrder<T extends Harmonic>(tracks: T[]): T[] {
+  const rest = tracks.filter((t) => !parseCamelot(t.key));
+  const slots = WHEEL_PATH.map((code) => tracks.filter((t) => t.key === code));
+
+  let best: T[] = [];
+  let bestScore = -1;
+  for (let start = 0; start < WHEEL_PATH.length; start++) {
+    const path: T[] = [];
+    let rising = true;
+    for (let i = 0; i < WHEEL_PATH.length; i++) {
+      const slot = slots[(start + i) % WHEEL_PATH.length];
+      if (!slot.length) continue;
+      const byBpm = [...slot].sort((a, b) => ((a.bpm ?? 0) - (b.bpm ?? 0)) * (rising ? 1 : -1));
+      path.push(...byBpm);
+      rising = !rising;
+    }
+    const score = compatibleTransitions(path).compatible;
+    if (score > bestScore) [best, bestScore] = [path, score];
+  }
+  return [...best, ...rest];
+}
+
 // Cuántos cambios de canción a canción son entre tonalidades compatibles (para "14 de 15 cambios…")
 export function compatibleTransitions(tracks: Harmonic[]): { compatible: number; total: number } {
   let ok = 0;

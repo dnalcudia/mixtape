@@ -33,6 +33,7 @@ async function ExportContent({ searchParams }: Pick<PageProps<"/export">, "searc
         duration: t.duration,
         key: t.musicalKey,
         bpm: t.bpm,
+        strength: t.keyStrength,
       }))}
       folders={listPlaylists().map(({ id, name, trackIds }) => ({ id, name, trackIds }))}
       initialFolderId={initialFolderId}

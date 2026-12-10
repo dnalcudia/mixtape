@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import { estimateBytes, type ExportFormat } from "@/lib/exportFormat";
 import type { Destination, ExportEvent } from "@/lib/exporter"; // solo tipos: no arrastra código de servidor
 import { matchesQuery } from "@/lib/search";
-import { compatibleTransitions, harmonicOrder, keyName } from "@/lib/camelot";
+import { compatibleTransitions, harmonicOrder, wheelOrder } from "@/lib/camelot";
+import KeyBadge from "./KeyBadge";
 import { revealFolder } from "@/app/export/actions";
 import { EmptyLibrary } from "./Library";
 
@@ -18,10 +19,19 @@ type ExportTrack = {
   duration: number | null;
   key: string | null; // tonalidad (código Camelot), null = sin analizar
   bpm: number | null;
+  strength: number | null; // confianza del análisis
 };
 
-// "lista" = el orden de la carpeta o de la biblioteca; "armónico" = cada canción combina con la siguiente
-type Order = "list" | "harmonic";
+// Orden de exportación:
+// - "list": el de la carpeta o la biblioteca
+// - "harmonic": los menos saltos de tonalidad posibles (junta las de tonalidad igual o parecida)
+// - "wheel": recorre la rueda de Camelot hora a hora (la tonalidad va cambiando poco a poco)
+type Order = "list" | "harmonic" | "wheel";
+
+const ORDER_HINTS: Record<Exclude<Order, "list">, string> = {
+  harmonic: "los menos saltos posibles: junta las de tonalidad igual o vecina",
+  wheel: "recorre la rueda hora a hora: la tonalidad cambia poco a poco, sin saltos bruscos",
+};
 
 type Progress =
   | { state: "idle" }
@@ -84,10 +94,12 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   // useMemo: el orden armónico se recalcula solo si cambian las elegidas o el modo, no en cada tecla del nombre
   const chosen = useMemo(() => {
     const inList = source.filter((t) => selected.has(t.id));
-    return order === "harmonic" ? harmonicOrder(inList) : inList;
+    if (order === "harmonic") return harmonicOrder(inList);
+    if (order === "wheel") return wheelOrder(inList);
+    return inList;
   }, [source, selected, order]);
-  // En armónico, la lista se ve ya en el orden de exportación; las no elegidas, debajo
-  const ordered = order === "harmonic" ? [...chosen, ...source.filter((t) => !selected.has(t.id))] : source;
+  // Ordenada por tono, la lista se ve ya en el orden de exportación; las no elegidas, debajo
+  const ordered = order !== "list" ? [...chosen, ...source.filter((t) => !selected.has(t.id))] : source;
   const visible = ordered.filter((t) => matchesQuery(`${t.title} ${t.artist}`, query));
   const transitions = compatibleTransitions(chosen);
   const unanalyzed = chosen.filter((t) => !t.key).length;
@@ -274,6 +286,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
               [
                 ["list", sourceId === null ? "biblioteca" : "carpeta"],
                 ["harmonic", "armónico"],
+                ["wheel", "por la rueda"],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -285,19 +298,23 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
               </button>
             ))}
           </div>
-          {/* Cómo quedó el orden armónico: cuántos cambios combinan y qué falta por analizar */}
-          {order === "harmonic" && (
-            <span className="pl-[6.5rem] text-xs text-neutral-600">
-              {transitions.total > 0 &&
-                `${transitions.compatible} de ${transitions.total} cambios en tonalidad compatible`}
-              {transitions.total > 0 && unanalyzed > 0 && " · "}
+          {/* Qué hace el orden elegido y cómo quedó: cuántos cambios suenan en armonía y qué falta por analizar.
+              "En armonía" = de una canción a la siguiente la tonalidad es la misma o vecina en la rueda */}
+          {order !== "list" && (
+            <span className="flex flex-col pl-[6.5rem] text-xs text-neutral-600">
+              <span>{ORDER_HINTS[order]}</span>
+              {transitions.total > 0 && (
+                <span>
+                  {transitions.compatible} de {transitions.total} cambios de canción suenan en armonía
+                </span>
+              )}
               {unanalyzed > 0 && (
-                <>
+                <span>
                   {unanalyzed} sin analizar van al final ·{" "}
                   <Link href="/library" className="text-neutral-400 hover:text-white">
                     analizar en la biblioteca →
                   </Link>
-                </>
+                </span>
               )}
             </span>
           )}
@@ -365,14 +382,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
                 <span className="min-w-0 flex-1 truncate text-neutral-100">
                   {track.title} <span className="text-neutral-500">· {track.artist}</span>
                 </span>
-                {track.key && (
-                  <span
-                    className="tabular-nums text-neutral-600"
-                    title={`${keyName(track.key)} · ${Math.round(track.bpm ?? 0)} BPM`}
-                  >
-                    {track.key}
-                  </span>
-                )}
+                {track.key && <KeyBadge code={track.key} bpm={track.bpm} strength={track.strength} />}
                 <span className="w-10 text-right tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
               </label>
             </li>

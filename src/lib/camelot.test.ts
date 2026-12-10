@@ -8,6 +8,7 @@ import {
   keyName,
   parseCamelot,
   toCamelot,
+  wheelOrder,
 } from "./camelot";
 
 describe("toCamelot", () => {
@@ -111,5 +112,33 @@ describe("harmonicOrder", () => {
     // Con 300 canciones hay de sobra para que casi todos los cambios combinen
     const { compatible: ok, total } = compatibleTransitions(ordered);
     expect(ok / total).toBeGreaterThan(0.95);
+  });
+});
+
+describe("wheelOrder", () => {
+  const t = (id: string, key: string | null, bpm: number | null = 120) => ({ id, key, bpm });
+
+  it("recorre la rueda en zigzag, una hora tras otra", () => {
+    const ordered = wheelOrder([t("c", "2A"), t("a", "1A"), t("d", "3A"), t("b", "2B"), t("e", "1B")]);
+    expect(ordered.map((o) => o.key)).toEqual(["1A", "1B", "2B", "2A", "3A"]);
+    expect(compatibleTransitions(ordered)).toEqual({ compatible: 4, total: 4 });
+  });
+
+  it("empieza después del hueco más grande para no saltar a mitad", () => {
+    // Hay 11-12 y 1-2: el recorrido bueno es 11A → 12A → 1A → 2A (cruza de 12 a 1), no 1A … 12A
+    const ordered = wheelOrder([t("a", "1A"), t("b", "2A"), t("c", "11A"), t("d", "12A")]);
+    expect(ordered.map((o) => o.key)).toEqual(["11A", "12A", "1A", "2A"]);
+  });
+
+  it("dentro de una tonalidad ordena el BPM en serpiente", () => {
+    const ordered = wheelOrder([t("a", "1A", 100), t("b", "1A", 90), t("c", "1B", 80), t("d", "1B", 130)]);
+    // 1A sube (90, 100) y 1B baja (130, 80): de 100 se pasa a 130, no de 100 a 80
+    expect(ordered.map((o) => o.bpm)).toEqual([90, 100, 130, 80]);
+  });
+
+  it("deja al final las que no tienen tonalidad y no pierde ninguna", () => {
+    const ordered = wheelOrder([t("x", null), t("a", "5B"), t("b", "9A")]);
+    expect(ordered.map((o) => o.id).sort()).toEqual(["a", "b", "x"]);
+    expect(ordered.at(-1)!.id).toBe("x");
   });
 });

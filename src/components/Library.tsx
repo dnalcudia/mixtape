@@ -20,7 +20,7 @@ import NewFolderRow from "./NewFolderRow";
 import SelectionBar from "./SelectionBar";
 import SortControl from "./SortControl";
 import KeyAnalyzer from "./KeyAnalyzer";
-import { keyName } from "@/lib/camelot";
+import KeyBadge from "./KeyBadge";
 import { matchesQuery, normalize } from "@/lib/search";
 import { parseSort, sortTracks, type Sort } from "@/lib/sortTracks";
 
@@ -351,8 +351,8 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
         aria-label="Buscar en la biblioteca"
       />
 
-      {/* Tonalidad (fase 14): solo aparece si queda alguna canción sin analizar, en toda la biblioteca */}
-      <div className="-mt-6 empty:hidden">
+      {/* Tonalidad (fase 14): cuántas canciones de toda la biblioteca faltan por analizar */}
+      <div className="-mt-6">
         <KeyAnalyzer
           pending={tracks.filter((t) => !t.musicalKey).map(({ id, title }) => ({ id, title }))}
           onResult={(id, { key, strength, bpm }) =>
@@ -644,16 +644,9 @@ function TrackRow({
       <span className={`w-14 text-right tabular-nums text-neutral-600 ${TECH_DETAIL}`} title="Peso del archivo">
         {formatSize(track.size, 1)}
       </span>
-      {/* Tonalidad en la rueda de Camelot. Con poca confianza, más tenue; el detalle, al pasar el ratón */}
-      <span
-        className={`w-8 text-right tabular-nums ${track.keyStrength !== null && track.keyStrength < 0.5 ? "text-neutral-700" : "text-neutral-500"}`}
-        title={
-          track.musicalKey
-            ? `${keyName(track.musicalKey)} · ${Math.round(track.bpm ?? 0)} BPM · confianza ${Math.round((track.keyStrength ?? 0) * 100)} %`
-            : "Sin analizar"
-        }
-      >
-        {track.musicalKey}
+      {/* Tonalidad en la rueda de Camelot; el detalle, al pasar el ratón por el código */}
+      <span className="w-8 text-right">
+        {track.musicalKey && <KeyBadge code={track.musicalKey} bpm={track.bpm} strength={track.keyStrength} />}
       </span>
       <span className="w-10 text-right tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
     </li>
