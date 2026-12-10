@@ -39,6 +39,7 @@ y SQLite como proyecto para aprender.
 | [Homebrew](https://brew.sh) | instalar y actualizar lo de abajo | ver brew.sh (una vez, desde la Terminal) |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | descargar el audio | `brew install yt-dlp`, o desde la app |
 | [ffmpeg](https://ffmpeg.org) | convertir y medir el volumen | `brew install ffmpeg`, o desde la app |
+| Python 3 + [Essentia](https://essentia.upf.edu) (opcional) | detectar la tonalidad para el orden armónico | `npm run setup:analysis` |
 
 ## Instalación
 
@@ -49,6 +50,10 @@ npm install
 ```
 
 Si te faltan yt-dlp o ffmpeg, puedes instalarlos ahora (`brew install yt-dlp ffmpeg`) o después desde la app.
+
+Opcional, para ordenar los mixes por tonalidad (rueda de Camelot): `npm run setup:analysis`. Crea un entorno
+de Python dentro del proyecto (`.venv`) con [Essentia](https://essentia.upf.edu), una librería abierta de
+análisis de audio (licencia AGPL; la app solo la ejecuta, no la incluye).
 
 ## Uso
 

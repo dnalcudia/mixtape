@@ -1,12 +1,13 @@
 // Ordenar canciones por columna, en un sentido o en el otro. Sin efectos: devuelve una lista nueva.
+import { camelotRank } from "./camelot";
 
-export type SortKey = "added" | "title" | "artist" | "duration";
+export type SortKey = "added" | "title" | "artist" | "duration" | "key";
 export type SortDirection = "asc" | "desc";
 export type Sort = { key: SortKey; direction: SortDirection };
 
 export const DEFAULT_SORT: Sort = { key: "added", direction: "asc" };
 
-type Sortable = { title: string; artist: string; duration: number | null };
+type Sortable = { title: string; artist: string; duration: number | null; musicalKey?: string | null };
 
 // Intl.Collator compara texto como lo haría una persona en español:
 // "Ángel" junto a "angel", "ñ" después de "n", y "Track 2" antes que "Track 10" (numeric).
@@ -24,6 +25,12 @@ export function sortTracks<T extends Sortable>(tracks: T[], { key, direction }: 
         return (a.duration === null ? 1 : 0) - (b.duration === null ? 1 : 0);
       return (a.duration - b.duration) * sign;
     }
+    if (key === "key") {
+      // Por la rueda de Camelot (1A, 1B, 2A…). Sin analizar: siempre al final, en cualquier sentido
+      const [x, y] = [camelotRank(a.musicalKey), camelotRank(b.musicalKey)];
+      if (x === null || y === null) return (x === null ? 1 : 0) - (y === null ? 1 : 0);
+      return (x - y) * sign;
+    }
     return collator.compare(a[key], b[key]) * sign;
   });
 }
@@ -31,7 +38,7 @@ export function sortTracks<T extends Sortable>(tracks: T[], { key, direction }: 
 // Lee un orden guardado (texto de localStorage) y lo valida: cualquier cosa rara → orden por defecto.
 export function parseSort(saved: string | null): Sort {
   const [key, direction] = (saved ?? "").split(":");
-  const keys: SortKey[] = ["added", "title", "artist", "duration"];
+  const keys: SortKey[] = ["added", "title", "artist", "duration", "key"];
   if (!keys.includes(key as SortKey) || (direction !== "asc" && direction !== "desc")) return DEFAULT_SORT;
   return { key: key as SortKey, direction };
 }

@@ -13,6 +13,10 @@ export type StoredTrack = {
   codec: string;
   loudness: Loudness;
   createdAt: string;
+  // Fase 14: tonalidad (código Camelot, "8A"), confianza del análisis (0–1) y tempo. null = sin analizar
+  musicalKey: string | null;
+  keyStrength: number | null;
+  bpm: number | null;
 };
 
 // En desarrollo, Next recarga los módulos al guardar. Guardamos la conexión en globalThis
@@ -54,6 +58,13 @@ function open(): Database.Database {
       PRIMARY KEY (playlist_id, track_id)
     );
   `);
+
+  // Migración: columnas añadidas después de crear la tabla. CREATE TABLE IF NOT EXISTS no toca una tabla
+  // que ya existe, así que en bibliotecas antiguas se añaden aquí, una sola vez.
+  const columns = new Set((db.prepare("PRAGMA table_info(tracks)").all() as { name: string }[]).map((c) => c.name));
+  if (!columns.has("musical_key")) db.exec("ALTER TABLE tracks ADD COLUMN musical_key TEXT"); // "8A"
+  if (!columns.has("key_strength")) db.exec("ALTER TABLE tracks ADD COLUMN key_strength REAL");
+  if (!columns.has("bpm")) db.exec("ALTER TABLE tracks ADD COLUMN bpm REAL");
   return db;
 }
 
@@ -63,7 +74,7 @@ export function hasTrack(id: string): boolean {
   return db.prepare("SELECT 1 FROM tracks WHERE id = ?").get(id) !== undefined;
 }
 
-export function saveTrack(track: Omit<StoredTrack, "createdAt">): void {
+export function saveTrack(track: Omit<StoredTrack, "createdAt" | "musicalKey" | "keyStrength" | "bpm">): void {
   db.prepare(
     // "Upsert": si ya existe, se actualiza. (INSERT OR REPLACE borraría la fila y, con el borrado
     // en cascada, la canción desaparecería de todas sus carpetas.)
@@ -87,6 +98,9 @@ type TrackRow = {
   codec: string;
   loudness: string;
   created_at: string;
+  musical_key: string | null;
+  key_strength: number | null;
+  bpm: number | null;
 };
 
 function fromRow(row: TrackRow): StoredTrack {
@@ -100,6 +114,9 @@ function fromRow(row: TrackRow): StoredTrack {
     codec: row.codec,
     loudness: JSON.parse(row.loudness),
     createdAt: row.created_at,
+    musicalKey: row.musical_key,
+    keyStrength: row.key_strength,
+    bpm: row.bpm,
   };
 }
 
@@ -116,6 +133,10 @@ export function getTrack(id: string): StoredTrack | null {
 
 export function updateTrackInfo(id: string, title: string, artist: string): void {
   db.prepare("UPDATE tracks SET title = ?, artist = ? WHERE id = ?").run(title, artist, id);
+}
+
+export function saveTrackKey(id: string, key: string, strength: number, bpm: number): void {
+  db.prepare("UPDATE tracks SET musical_key = ?, key_strength = ?, bpm = ? WHERE id = ?").run(key, strength, bpm, id);
 }
 
 export function deleteTrackRow(id: string): void {

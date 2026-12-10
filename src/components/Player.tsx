@@ -16,6 +16,9 @@ type Props = {
   crossfade: number; // segundos (0 = sin fundido)
   crossfadeOptions: number[];
   onCrossfade: (seconds: number) => void;
+  volume: number; // 0–1 (0 = en silencio)
+  onVolume: (value: number) => void;
+  onMute: () => void;
   onToggle: () => void;
   onNext: () => void;
   onPrevious: () => void;
@@ -39,6 +42,23 @@ function SkipIcon({ flip = false }: { flip?: boolean }) {
   );
 }
 
+// Altavoz con 0, 1 o 2 ondas según el volumen (tachado en silencio)
+function VolumeIcon({ volume }: { volume: number }) {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+      <path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor" stroke="none" />
+      {volume === 0 ? (
+        <path d="M10.5 6l4 4M14.5 6l-4 4" />
+      ) : (
+        <>
+          <path d="M10.5 5.8a3 3 0 0 1 0 4.4" />
+          {volume > 0.5 && <path d="M12.6 3.8a6 6 0 0 1 0 8.4" />}
+        </>
+      )}
+    </svg>
+  );
+}
+
 // Icono de aleatorio: dos flechas que se cruzan
 function ShuffleIcon() {
   return (
@@ -50,7 +70,7 @@ function ShuffleIcon() {
 
 export default function Player(props: Props) {
   const { title, artist, playing, time, duration, position, queueLength, shuffle, crossfade, crossfadeOptions } = props;
-  const { onToggle, onNext, onPrevious, onShuffle, onCrossfade, onSeek, onClose } = props;
+  const { onToggle, onNext, onPrevious, onShuffle, onCrossfade, onSeek, onClose, volume, onVolume, onMute } = props;
   const progress = duration ? Math.min(time / duration, 1) : 0;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -121,6 +141,30 @@ export default function Player(props: Props) {
         <span className="tabular-nums text-neutral-500">
           {clock(time)} / {clock(duration)}
         </span>
+        {/* Volumen: el altavoz silencia (o vuelve a sonar) y la barrita ajusta. Mayús+↑ / Mayús+↓ desde el teclado */}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onMute}
+            className={volume === 0 ? "text-neutral-300 hover:text-white" : "text-neutral-600 hover:text-neutral-300"}
+            aria-label={volume === 0 ? "Quitar silencio" : "Silenciar"}
+          >
+            <VolumeIcon volume={volume} />
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={volume}
+            onChange={(e) => onVolume(Number(e.target.value))}
+            className="volume-slider w-16"
+            data-own-focus
+            // --fill: hasta dónde se pinta la parte "llena" de la barra (ver globals.css)
+            style={{ "--fill": `${volume * 100}%` } as React.CSSProperties}
+            aria-label="Volumen"
+            aria-valuetext={`${Math.round(volume * 100)} %`}
+          />
+        </div>
         <button
           onClick={onShuffle}
           className={shuffle ? "text-neutral-100" : "text-neutral-600 hover:text-neutral-300"}

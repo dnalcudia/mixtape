@@ -55,6 +55,28 @@ function shuffle<T>(items: T[]): T[] {
   return result;
 }
 
+// Volumen general (0–1), guardado en localStorage como el fundido. Es aparte del igualado a −14 LUFS:
+// el igualado iguala unas canciones con otras; este sube o baja todo a la vez.
+const VOLUME_KEY = "mixtape:volume";
+const volumeListeners = new Set<() => void>();
+function subscribeVolume(listener: () => void) {
+  volumeListeners.add(listener);
+  return () => volumeListeners.delete(listener);
+}
+function readVolume(): number {
+  const saved = localStorage.getItem(VOLUME_KEY);
+  const value = Number(saved);
+  return saved !== null && value >= 0 && value <= 1 ? value : 1;
+}
+function saveVolume(value: number) {
+  localStorage.setItem(VOLUME_KEY, String(Math.min(1, Math.max(0, value))));
+  volumeListeners.forEach((listener) => listener());
+}
+
+// El oído no oye el volumen en línea recta: con la ganancia a la mitad, parece mucho más que "la mitad".
+// Elevar al cuadrado reparte mejor el recorrido del control (a mitad del control, ~−12 dB).
+const perceived = (volume: number) => volume ** 2;
+
 // Duración del fundido entre canciones (segundos), guardada en localStorage.
 // useSyncExternalStore: lee un dato de fuera de React sin desajustes entre servidor y navegador.
 export const CROSSFADE_OPTIONS = [0, 3, 6, 10];
@@ -93,10 +115,12 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   // useRef guarda los elementos y datos que cambian sin provocar renderizados.
   const audiosRef = useRef<(HTMLAudioElement | null)[]>([null, null]);
   const activeRef = useRef(0); // cuál de los dos es "el que suena" (el otro está callado o saliendo)
-  // Web Audio: cada <audio> → su GainNode (volumen del fundido) → analizador (las ondas) → altavoces.
+  // Web Audio: cada <audio> → su GainNode (volumen del fundido) → analizador (las ondas)
+  // → volumen general → altavoces. El volumen va después del analizador: las ondas no se apagan al bajarlo.
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const gainsRef = useRef<GainNode[]>([]);
+  const masterRef = useRef<GainNode | null>(null); // volumen general
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [queue, setQueue] = useState<PlayerTrack[]>([]); // en el orden en que van a sonar
@@ -106,6 +130,10 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   const [time, setTime] = useState(0);
   const [shuffleOn, setShuffleOn] = useState(false);
   const crossfade = useSyncExternalStore(subscribeCrossfade, readCrossfade, () => 6);
+  const volume = useSyncExternalStore(subscribeVolume, readVolume, () => 1);
+  const [muted, setMuted] = useState(false); // silencio: no se guarda, al volver a la app suena
+  const level = muted ? 0 : volume; // lo que de verdad suena
+  const levelRef = useRef(level); // para montar el circuito con el nivel actual
   const current = queue.find((t) => t.id === currentId) ?? null;
   const index = queue.findIndex((t) => t.id === currentId);
 
@@ -120,7 +148,10 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
       const analyser = context.createAnalyser();
       analyser.fftSize = 2048; // 1024 bandas de frecuencia de ~23 Hz cada una
       analyser.smoothingTimeConstant = 0.75;
-      analyser.connect(context.destination);
+      const master = context.createGain();
+      master.gain.value = perceived(levelRef.current);
+      analyser.connect(master).connect(context.destination);
+      masterRef.current = master;
       gainsRef.current = audiosRef.current.map((audio) => {
         const gain = context.createGain();
         context.createMediaElementSource(audio!).connect(gain).connect(analyser);
@@ -278,17 +309,36 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     setOrder((o) => o.filter((t) => t.id !== id));
   }
 
+  // Cambiar el volumen: una rampa cortísima (setTargetAtTime) en vez de un salto, para que no haga "clic"
+  useEffect(() => {
+    levelRef.current = level;
+    const master = masterRef.current;
+    if (master) master.gain.setTargetAtTime(perceived(level), master.context.currentTime, 0.02);
+  }, [level]);
+
+  function changeVolume(value: number) {
+    setMuted(false); // mover el control quita el silencio
+    saveVolume(value);
+  }
+
   // Los atajos de teclado y las teclas multimedia del Mac se registran una sola vez,
   // pero deben llamar a las funciones del último render: se guardan en una ref.
-  const controlsRef = useRef({ toggle, next, previous });
+  const volumeUp = () => changeVolume(Math.round((level + 0.1) * 10) / 10);
+  const volumeDown = () => changeVolume(Math.round((level - 0.1) * 10) / 10);
+  const controlsRef = useRef({ toggle, next, previous, volumeUp, volumeDown });
   useEffect(() => {
-    controlsRef.current = { toggle, next, previous };
+    controlsRef.current = { toggle, next, previous, volumeUp, volumeDown };
   });
 
-  // Teclado (salvo mientras se escribe en un campo): espacio = pausa / sigue, Mayús+→ / Mayús+← = saltar.
+  // Teclado (salvo mientras se escribe en un campo): espacio = pausa / sigue, Mayús+→ / Mayús+← = saltar,
+  // Mayús+↑ / Mayús+↓ = volumen.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      // Solo se ignoran los campos donde se escribe. La barrita de volumen también es un <input> (type="range"),
+      // pero ahí no se escribe: si no se excluyera, justo después de usarla los atajos dejarían de funcionar.
+      const el = e.target;
+      const typing =
+        (el instanceof HTMLInputElement && el.type !== "range") || el instanceof HTMLTextAreaElement;
       if (typing || !audiosRef.current.some((a) => a?.src)) return;
       const action =
         e.code === "Space"
@@ -297,7 +347,11 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
             ? "next"
             : e.shiftKey && e.code === "ArrowLeft"
               ? "previous"
-              : null;
+              : e.shiftKey && e.code === "ArrowUp"
+                ? "volumeUp"
+                : e.shiftKey && e.code === "ArrowDown"
+                  ? "volumeDown"
+                  : null;
       if (!action) return;
       e.preventDefault();
       controlsRef.current[action]();
@@ -371,6 +425,9 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
           crossfade={crossfade}
           crossfadeOptions={CROSSFADE_OPTIONS}
           onCrossfade={saveCrossfade}
+          volume={level}
+          onVolume={changeVolume}
+          onMute={() => (level > 0 ? setMuted(true) : changeVolume(volume > 0 ? volume : 0.5))}
           onToggle={toggle}
           onNext={() => next()}
           onPrevious={previous}

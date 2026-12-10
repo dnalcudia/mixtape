@@ -43,6 +43,9 @@ next-env.d.ts
 # música descargada y base de datos (local)
 /data
 
+# entorno de Python para Essentia (npm run setup:analysis)
+/.venv/
+
 # configuración local de asistentes y editores
 /.claude/
 .vscode/

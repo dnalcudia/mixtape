@@ -80,6 +80,60 @@ input:not([type="checkbox"]):not([data-own-focus]):focus-visible {
   box-shadow: 0 1px 0 #525252;
 }
 
+/* Control de volumen: una línea de 1 px (más gruesa al pasar el ratón) con la parte llena en gris claro y un
+   punto pequeño. La parte llena es un degradado que corta en --fill (lo pone el componente). Cada navegador
+   nombra distinto las piezas del control: -webkit- (Chrome, Safari) y -moz- (Firefox). */
+.volume-slider {
+  appearance: none;
+  height: 0.75rem; /* zona de clic cómoda; la línea se dibuja en el centro */
+  background: transparent;
+  cursor: pointer;
+}
+.volume-slider::-webkit-slider-runnable-track {
+  height: 1px;
+  background: linear-gradient(to right, #d4d4d4 var(--fill), #404040 var(--fill));
+}
+.volume-slider:hover::-webkit-slider-runnable-track {
+  height: 2px;
+}
+.volume-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 9px;
+  height: 9px;
+  margin-top: -4px; /* centra el punto sobre la línea de 1 px */
+  border-radius: 9999px;
+  background: #e5e5e5;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.volume-slider:hover::-webkit-slider-thumb,
+.volume-slider:focus-visible::-webkit-slider-thumb {
+  opacity: 1;
+}
+.volume-slider:hover::-webkit-slider-thumb {
+  margin-top: -3.5px;
+}
+.volume-slider::-moz-range-track {
+  height: 1px;
+  background: #404040;
+}
+.volume-slider::-moz-range-progress {
+  height: 1px;
+  background: #d4d4d4;
+}
+.volume-slider::-moz-range-thumb {
+  width: 9px;
+  height: 9px;
+  border: 0;
+  border-radius: 9999px;
+  background: #e5e5e5;
+}
+.volume-slider:focus-visible {
+  outline: 1.5px solid #737373;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
 /* La barra de elegidas sube desde abajo; el menú aparece creciendo un poco */
 @keyframes rise {
   from {

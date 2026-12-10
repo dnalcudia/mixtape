@@ -19,6 +19,8 @@ import { usePlayer } from "./PlayerProvider";
 import NewFolderRow from "./NewFolderRow";
 import SelectionBar from "./SelectionBar";
 import SortControl from "./SortControl";
+import KeyAnalyzer from "./KeyAnalyzer";
+import KeyBadge from "./KeyBadge";
 import { matchesQuery, normalize } from "@/lib/search";
 import { parseSort, sortTracks, type Sort } from "@/lib/sortTracks";
 
@@ -31,6 +33,9 @@ export type LibraryTrack = {
   size: number; // bytes
   loudness: number; // LUFS medidos
   codec: string; // "opus" o "aac"
+  musicalKey: string | null; // código Camelot ("8A"); null = sin analizar
+  keyStrength: number | null; // confianza del análisis, 0–1
+  bpm: number | null;
 };
 
 
@@ -93,7 +98,15 @@ type Props = {
   folderId: number | null; // carpeta abierta (de ?carpeta=…), o null en la raíz
 };
 
-export default function Library({ tracks, folders, folderId }: Props) {
+export default function Library({ tracks: serverTracks, folders, folderId }: Props) {
+  // Lo que se va analizando se ve al momento, sin esperar a que el servidor vuelva a pintar la página
+  const [analyzed, setAnalyzed] = useState<Map<string, Pick<LibraryTrack, "musicalKey" | "keyStrength" | "bpm">>>(
+    new Map(),
+  );
+  const tracks = serverTracks.map((t) => {
+    const a = analyzed.get(t.id);
+    return a ? { ...t, ...a } : t;
+  });
   const [query, setQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pending, startTransition] = useTransition();
@@ -337,6 +350,17 @@ export default function Library({ tracks, folders, folderId }: Props) {
         className="border-b border-neutral-800 bg-transparent py-3 outline-none placeholder:text-neutral-600 focus:border-neutral-500"
         aria-label="Buscar en la biblioteca"
       />
+
+      {/* Tonalidad (fase 14): cuántas canciones de toda la biblioteca faltan por analizar */}
+      <div className="-mt-6">
+        <KeyAnalyzer
+          pending={tracks.filter((t) => !t.musicalKey).map(({ id, title }) => ({ id, title }))}
+          onResult={(id, { key, strength, bpm }) =>
+            setAnalyzed((current) => new Map(current).set(id, { musicalKey: key, keyStrength: strength, bpm }))
+          }
+          onFinish={() => router.refresh()}
+        />
+      </div>
 
       {showFolders && (
         <div className="flex flex-col gap-4">
@@ -619,6 +643,10 @@ function TrackRow({
       </span>
       <span className={`w-14 text-right tabular-nums text-neutral-600 ${TECH_DETAIL}`} title="Peso del archivo">
         {formatSize(track.size, 1)}
+      </span>
+      {/* Tonalidad en la rueda de Camelot; el detalle, al pasar el ratón por el código */}
+      <span className="w-8 text-right">
+        {track.musicalKey && <KeyBadge code={track.musicalKey} bpm={track.bpm} strength={track.keyStrength} />}
       </span>
       <span className="w-10 text-right tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
     </li>
