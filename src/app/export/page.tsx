@@ -26,7 +26,14 @@ async function ExportContent({ searchParams }: Pick<PageProps<"/export">, "searc
 
   return (
     <Exporter
-      tracks={tracks.map((t) => ({ id: t.id, title: t.title, artist: t.artist, duration: t.duration }))}
+      tracks={tracks.map((t) => ({
+        id: t.id,
+        title: t.title,
+        artist: t.artist,
+        duration: t.duration,
+        key: t.musicalKey,
+        bpm: t.bpm,
+      }))}
       folders={listPlaylists().map(({ id, name, trackIds }) => ({ id, name, trackIds }))}
       initialFolderId={initialFolderId}
       destinations={destinations}

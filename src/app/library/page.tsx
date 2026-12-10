@@ -40,6 +40,9 @@ async function LibraryContent({ searchParams }: Pick<PageProps<"/library">, "sea
         size,
         loudness: track.loudness.integrated,
         codec: track.codec,
+        musicalKey: track.musicalKey,
+        keyStrength: track.keyStrength,
+        bpm: track.bpm,
       };
     }),
   );

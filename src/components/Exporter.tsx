@@ -1,15 +1,27 @@
 "use client";
 // Pantalla de exportación: elegir canciones, formato y destino, y ver el progreso.
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { estimateBytes, type ExportFormat } from "@/lib/exportFormat";
 import type { Destination, ExportEvent } from "@/lib/exporter"; // solo tipos: no arrastra código de servidor
 import { matchesQuery } from "@/lib/search";
+import { compatibleTransitions, harmonicOrder, keyName } from "@/lib/camelot";
 import { revealFolder } from "@/app/export/actions";
 import { EmptyLibrary } from "./Library";
 
-type ExportTrack = { id: string; title: string; artist: string; duration: number | null };
+type ExportTrack = {
+  id: string;
+  title: string;
+  artist: string;
+  duration: number | null;
+  key: string | null; // tonalidad (código Camelot), null = sin analizar
+  bpm: number | null;
+};
+
+// "lista" = el orden de la carpeta o de la biblioteca; "armónico" = cada canción combina con la siguiente
+type Order = "list" | "harmonic";
 
 type Progress =
   | { state: "idle" }
@@ -50,7 +62,9 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   };
   const initialFolder = folders.find((f) => f.id === initialFolderId) ?? null;
   const [sourceId, setSourceId] = useState<number | null>(initialFolder?.id ?? null);
-  const source = listFor(sourceId);
+  // Memorizada: así el orden armónico (abajo) no se recalcula al escribir el nombre del mix
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- listFor solo depende de tracks y folders
+  const source = useMemo(() => listFor(sourceId), [sourceId, tracks, folders]);
   const [name, setName] = useState(initialFolder?.name ?? "mixtape");
   // ¿Lo escribió la persona? Entonces cambiar el origen ya no lo pisa (si vacía el campo, vuelve a ser automático)
   const [nameEdited, setNameEdited] = useState(false);
@@ -62,12 +76,21 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
     () => new Set(listFor(initialFolder?.id ?? null).map((t) => t.id)),
   );
   const [query, setQuery] = useState("");
+  const [order, setOrder] = useState<Order>("list");
   const [progress, setProgress] = useState<Progress>({ state: "idle" });
 
   const destination = destinations.find((d) => d.id === destinationId) ?? destinations[0];
-  const visible = source.filter((t) => matchesQuery(`${t.title} ${t.artist}`, query));
-  // El orden de exportación es el de la lista (el de la carpeta, si se exporta una)
-  const chosen = source.filter((t) => selected.has(t.id));
+  // El orden de exportación es el de la lista (el de la carpeta, si se exporta una) o el armónico.
+  // useMemo: el orden armónico se recalcula solo si cambian las elegidas o el modo, no en cada tecla del nombre
+  const chosen = useMemo(() => {
+    const inList = source.filter((t) => selected.has(t.id));
+    return order === "harmonic" ? harmonicOrder(inList) : inList;
+  }, [source, selected, order]);
+  // En armónico, la lista se ve ya en el orden de exportación; las no elegidas, debajo
+  const ordered = order === "harmonic" ? [...chosen, ...source.filter((t) => !selected.has(t.id))] : source;
+  const visible = ordered.filter((t) => matchesQuery(`${t.title} ${t.artist}`, query));
+  const transitions = compatibleTransitions(chosen);
+  const unanalyzed = chosen.filter((t) => !t.key).length;
   const totalSeconds = chosen.reduce((sum, t) => sum + (t.duration ?? 0), 0);
   const estimated = estimateBytes(totalSeconds, format);
   const tooBig = estimated > destination.free;
@@ -244,6 +267,42 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
           ))}
         </div>
 
+        <div className="flex flex-col gap-1">
+          <div className="flex items-baseline gap-6">
+            <span className="w-20 text-neutral-600">orden</span>
+            {(
+              [
+                ["list", sourceId === null ? "biblioteca" : "carpeta"],
+                ["harmonic", "armónico"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                onClick={() => setOrder(value)}
+                className={order === value ? "text-neutral-100" : "hover:text-neutral-300"}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {/* Cómo quedó el orden armónico: cuántos cambios combinan y qué falta por analizar */}
+          {order === "harmonic" && (
+            <span className="pl-[6.5rem] text-xs text-neutral-600">
+              {transitions.total > 0 &&
+                `${transitions.compatible} de ${transitions.total} cambios en tonalidad compatible`}
+              {transitions.total > 0 && unanalyzed > 0 && " · "}
+              {unanalyzed > 0 && (
+                <>
+                  {unanalyzed} sin analizar van al final ·{" "}
+                  <Link href="/library" className="text-neutral-400 hover:text-white">
+                    analizar en la biblioteca →
+                  </Link>
+                </>
+              )}
+            </span>
+          )}
+        </div>
+
         <div className="flex items-baseline gap-6">
           <span className="w-20 text-neutral-600">destino</span>
           <select
@@ -306,7 +365,15 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
                 <span className="min-w-0 flex-1 truncate text-neutral-100">
                   {track.title} <span className="text-neutral-500">· {track.artist}</span>
                 </span>
-                <span className="tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
+                {track.key && (
+                  <span
+                    className="tabular-nums text-neutral-600"
+                    title={`${keyName(track.key)} · ${Math.round(track.bpm ?? 0)} BPM`}
+                  >
+                    {track.key}
+                  </span>
+                )}
+                <span className="w-10 text-right tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
               </label>
             </li>
           ))}

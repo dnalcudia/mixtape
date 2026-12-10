@@ -33,7 +33,7 @@ Sutiles y detrás del contenido; el resto de la interfaz sigue igual de sobria.
 | Progreso | Server-Sent Events |
 | Tests | Vitest |
 
-Requisitos del sistema: `brew install yt-dlp ffmpeg`.
+Requisitos del sistema: `brew install yt-dlp ffmpeg`. Opcional, para la tonalidad (fase 14): Python 3 y `npm run setup:analysis`.
 El servidor escucha solo en `127.0.0.1` (`next dev -H 127.0.0.1`): nadie en la red local puede usar la app.
 
 ## Reglas de título
@@ -166,8 +166,28 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Si YouTube Music no responde en 5 s o cambia su formato, se pasa a los vídeos ("YouTube Music no respondió"):
      nunca deja la búsqueda sin resultados por su culpa.
    - Se descargan igual que cualquier vídeo (mismo id de YouTube); el título y el artista son los de YouTube Music.
-14. **Letras sincronizadas** (siguiente rama, se detalla al empezarla):
-   - Fuente: LRCLIB (gratis, sin cuenta), buscando por artista, título y duración. Se guardan en la base de datos.
-   - Se buscan al descargar y, para las canciones que ya están, con un botón.
-   - El reproductor muestra la línea que suena, siguiendo la canción.
-   - Al exportar se guardan en el archivo (etiqueta de letra), para que el iPod pueda mostrarlas.
+14. **Mezcla armónica (tonalidad)**: que el mix exportado suene seguido, cada canción en una tonalidad que combine
+    con la anterior (rueda de Camelot, como hacen los DJ). Sustituye a las letras sincronizadas, descartadas.
+   - **Rueda de Camelot**: cada tonalidad tiene un código de 1 a 12 con A (menor) o B (mayor): la menor = 8A,
+     do mayor = 8B. Combinan: el mismo código, ±1 con la misma letra (8A → 7A / 9A) o el mismo número con la otra
+     letra (8A → 8B). Implementación: `src/lib/camelot.ts`, con tests.
+   - **Análisis**: Essentia (librería abierta de análisis de audio de la Universitat Pompeu Fabra), en local, sin
+     internet. `scripts/analyze.py` recibe la ruta de un audio y devuelve tonalidad, modo, confianza (0–1) y BPM
+     en JSON. Perfil de tonalidad "bgate" (música popular variada). ~4 s por canción.
+   - Se instala aparte, en un entorno de Python del proyecto: `npm run setup:analysis` (crea `.venv`, ignorado por
+     Git). Essentia es AGPL: la app solo lo ejecuta como programa aparte, no lo incluye ni lo distribuye.
+   - Se guardan en SQLite: código Camelot, confianza y BPM (columnas nuevas; vacías = sin analizar).
+   - **Biblioteca**: si hay canciones sin analizar, bajo el buscador sale "N sin tonalidad · analizar →".
+     Al pulsar se analizan de 3 en 3 con progreso ("analizando 12/119 · título", línea fina) y "parar".
+     Si sales de la biblioteca se para; al volver se sigue con las que falten. Si falta Essentia, lo dice y
+     cómo instalarlo. Se hace con `POST /api/tracks/[id]/analyze` (Route Handler, no Server Action: las
+     Server Actions van de una en una). Probado con la biblioteca real: 119 canciones en ~3 min.
+   - Cada fila muestra su código ("8A") junto a la duración; la tonalidad en palabras, el BPM y la confianza al
+     pasar el ratón. Las que no están analizadas no muestran nada.
+     Con confianza baja (< 0.5) el código sale más tenue. "ordenar por" gana la columna "tono" (por la rueda).
+   - **Exportar**: opción "orden: carpeta (o biblioteca) · armónico". En armónico, las canciones elegidas se reordenan para que
+     cada cambio sea lo más suave posible (primero la tonalidad; a igualdad, el BPM más cercano) y la lista se
+     ve ya en ese orden, con el código de cada una. Debajo: "14 de 15 cambios en tonalidad compatible".
+     Las que no están analizadas van al final, en su orden.
+   - El orden se calcula en el navegador: varios recorridos "voraces" (de cada canción, siempre a la más
+     compatible que quede) y se queda el mejor, luego se pule con 2-opt (dar la vuelta a tramos si mejora).

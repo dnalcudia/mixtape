@@ -1,5 +1,5 @@
 "use client";
-// "ordenar por: añadidas · título · artista · duración  ↑"
+// "ordenar por: añadidas · título · artista · duración · tono  ↑"
 // Pulsar otra columna la elige; pulsar la que ya está elegida (o la flecha) invierte el sentido.
 
 import type { Sort, SortKey } from "@/lib/sortTracks";
@@ -16,6 +16,7 @@ export default function SortControl({ sort, addedLabel, onChange }: Props) {
     ["title", "título"],
     ["artist", "artista"],
     ["duration", "duración"],
+    ["key", "tono"],
   ];
   const flip = () => onChange({ ...sort, direction: sort.direction === "asc" ? "desc" : "asc" });
 

@@ -66,3 +66,17 @@ describe("parseSort", () => {
     expect(parseSort("title:up")).toEqual(DEFAULT_SORT);
   });
 });
+
+describe("sortTracks por tono", () => {
+  const t = (title: string, musicalKey: string | null) => ({ title, artist: "", duration: 1, musicalKey });
+  const list = [t("a", "9A"), t("b", null), t("c", "1B"), t("d", "1A")];
+
+  it("sigue la rueda y deja al final las que no tienen tonalidad", () => {
+    expect(sortTracks(list, { key: "key", direction: "asc" }).map((x) => x.title)).toEqual(["d", "c", "a", "b"]);
+    expect(sortTracks(list, { key: "key", direction: "desc" }).map((x) => x.title)).toEqual(["a", "c", "d", "b"]);
+  });
+
+  it("se puede guardar y leer", () => {
+    expect(parseSort("key:desc")).toEqual({ key: "key", direction: "desc" });
+  });
+});
