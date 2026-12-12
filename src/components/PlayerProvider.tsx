@@ -6,6 +6,7 @@
 // el reproductor con usePlayer(), sin tener que pasar props de padre a hijo.
 
 import { createContext, use, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { levelGain } from "@/lib/playbackLevel";
 import Player from "./Player";
 import ScrollButton from "./ScrollButton";
 import Waves from "./Waves";
@@ -35,13 +36,6 @@ export function usePlayer(): PlayerContextValue {
   const value = use(PlayerContext);
   if (!value) throw new Error("usePlayer debe usarse dentro de <PlayerProvider>");
   return value;
-}
-
-// Volumen para escuchar la canción como sonará exportada (−14 LUFS).
-// Una canción a −7 LUFS suena 7 dB más fuerte: se baja a 10^(−7/20) ≈ 0.45.
-// El navegador no permite subir de 1, así que las canciones más suaves que −14 suenan tal cual.
-function playbackVolume(loudness: number): number {
-  return Math.min(1, 10 ** ((-14 - loudness) / 20));
 }
 
 // Baraja de Fisher-Yates: recorre la lista de atrás hacia delante e intercambia cada
@@ -115,11 +109,13 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   // useRef guarda los elementos y datos que cambian sin provocar renderizados.
   const audiosRef = useRef<(HTMLAudioElement | null)[]>([null, null]);
   const activeRef = useRef(0); // cuál de los dos es "el que suena" (el otro está callado o saliendo)
-  // Web Audio: cada <audio> → su GainNode (volumen del fundido) → analizador (las ondas)
-  // → volumen general → altavoces. El volumen va después del analizador: las ondas no se apagan al bajarlo.
+  // Web Audio: cada <audio> → igualado (level, todas a −14 LUFS) → su GainNode (volumen del fundido)
+  // → analizador (las ondas) → limitador → volumen general → altavoces.
+  // El volumen va después del analizador: las ondas no se apagan al bajarlo.
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const gainsRef = useRef<GainNode[]>([]);
+  const levelsRef = useRef<GainNode[]>([]); // igualado de cada <audio>
   const masterRef = useRef<GainNode | null>(null); // volumen general
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -150,11 +146,25 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
       analyser.smoothingTimeConstant = 0.75;
       const master = context.createGain();
       master.gain.value = perceived(levelRef.current);
-      analyser.connect(master).connect(context.destination);
+      // Limitador: al subir una canción suave, algunos picos pasarían de 0 dB y sonarían rotos (distorsión).
+      // Un compresor con ratio muy alto y ataque rapidísimo actúa como limitador: deja pasar todo lo que
+      // está por debajo de −2 dB y aplasta solo los picos que lo superan. Las canciones ya igualadas casi
+      // nunca llegan ahí, así que no lo notan. Va antes del volumen general para que bajarlo no cambie nada.
+      const limiter = context.createDynamicsCompressor();
+      // Umbral en −2 dB (no −1): el compresor tarda un instante en reaccionar y algún pico se le escapa un poco
+      limiter.threshold.value = -2;
+      limiter.knee.value = 0;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.001;
+      limiter.release.value = 0.1;
+      analyser.connect(limiter).connect(master).connect(context.destination);
       masterRef.current = master;
+      levelsRef.current = [];
       gainsRef.current = audiosRef.current.map((audio) => {
+        const level = context.createGain();
         const gain = context.createGain();
-        context.createMediaElementSource(audio!).connect(gain).connect(analyser);
+        context.createMediaElementSource(audio!).connect(level).connect(gain).connect(analyser);
+        levelsRef.current.push(level);
         return gain;
       });
       audioContextRef.current = context;
@@ -194,7 +204,8 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     // Opus suena en Chrome y Firefox; si el navegador no lo admite, el servidor lo convierte a MP3 al vuelo.
     const needsMp3 = track.codec === "opus" && incoming.canPlayType('audio/ogg; codecs="opus"') === "";
     incoming.src = `/api/tracks/${track.id}/audio${needsMp3 ? "?format=mp3" : ""}`;
-    incoming.volume = playbackVolume(track.loudness); // igualado a −14 LUFS, como antes
+    // Igualado a −14 LUFS en un GainNode: a diferencia de audio.volume (máximo 1), también sube las suaves
+    levelsRef.current[to].gain.value = levelGain(track.loudness);
     activeRef.current = to; // desde ya, "la que suena" es la nueva (la barra muestra su tiempo)
     setCurrentId(track.id);
     setTime(0);

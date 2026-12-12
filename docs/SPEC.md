@@ -76,7 +76,10 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 - "▶ reproducir" y "aleatorio" sobre la lista: crean una cola con lo visible (una foto: buscar después no la cambia). La barra muestra "3 de 45".
 - Aleatorio (baraja de Fisher-Yates): activarlo baraja todo menos la actual; desactivarlo vuelve al orden de la lista.
 - "Anterior" pasados 3 s vuelve al principio de la canción. Teclado: espacio, Mayús+→ / Mayús+←; teclas multimedia del Mac vía Media Session.
-- Se escucha al volumen igualado (−14 LUFS) bajando `audio.volume`; las canciones más suaves que −14 suenan tal cual (el navegador no sube de 1).
+- Se escucha al volumen igualado (−14 LUFS), con las mediciones de la descarga: un `GainNode` por reproductor
+  (`levelGain`, `src/lib/playbackLevel.ts`) baja las fuertes y **sube las suaves** (hasta +12 dB; `audio.volume`
+  no puede pasar de 1). Un limitador (`DynamicsCompressorNode`, umbral −2 dB, ratio 20) evita que los picos de
+  las canciones subidas distorsionen.
 - **Volumen general** en la barra: altavoz (silenciar / quitar silencio) y una barrita fina; Mayús+↑ / Mayús+↓ de 10 en 10 %.
   Se recuerda entre visitas (localStorage); el silencio no. Es un GainNode al final del circuito (después del
   analizador, así las ondas no se apagan al bajarlo), con curva al cuadrado porque el oído no oye el volumen en
