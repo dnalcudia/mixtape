@@ -2,21 +2,14 @@
 // Muestra la cola de descargas en vivo.
 // No recibe datos de otros componentes: se suscribe directamente al servidor por SSE (useQueueJobs).
 
-import type { JobStatus } from "@/lib/types";
 import { useQueueJobs } from "./useQueueJobs";
 import Link from "next/link";
-
-export const STATUS_LABEL: Record<JobStatus, string> = {
-  queued: "en cola",
-  downloading: "descargando",
-  measuring: "midiendo volumen",
-  done: "lista",
-  skipped: "ya estaba",
-  error: "error",
-};
+import { useT } from "@/i18n/I18nProvider";
+import { translateError } from "@/i18n/dictionaries";
 
 export default function DownloadQueue() {
   const jobs = useQueueJobs(); // conexión SSE con el servidor (ver useQueueJobs.ts)
+  const t = useT();
 
   if (jobs.length === 0) return null;
 
@@ -26,14 +19,14 @@ export default function DownloadQueue() {
     <section className="flex flex-col gap-4">
       <div className="flex items-baseline justify-between text-neutral-500">
         <span>
-          descargas{" "}
+          {t.download.downloads}{" "}
           <span className="tabular-nums">
             {finished}/{jobs.length}
           </span>
         </span>
         {finished > 0 && (
           <button onClick={() => fetch("/api/queue", { method: "DELETE" })} className="hover:text-neutral-300">
-            limpiar
+            {t.download.clear}
           </button>
         )}
       </div>
@@ -51,7 +44,7 @@ export default function DownloadQueue() {
                 <span className="text-neutral-600"> · {job.artist}</span>
               </span>
               <span className={`shrink-0 tabular-nums ${job.status === "error" ? "text-red-400" : "text-neutral-500"}`}>
-                {job.status === "downloading" ? `${Math.round(job.progress)}%` : STATUS_LABEL[job.status]}
+                {job.status === "downloading" ? `${Math.round(job.progress)}%` : t.status[job.status]}
               </span>
               {/* Error: la frase completa debajo, con enlace a herramientas si hace falta actualizar o instalar */}
               {job.status === "error" && job.error && <ErrorDetail message={job.error} />}
@@ -70,18 +63,21 @@ export default function DownloadQueue() {
   );
 }
 
-// Mensaje de error de una descarga. Si menciona "herramientas", esa palabra lleva a la pantalla.
+// Mensaje de error. Llega como código ("rateLimited"…) y se traduce; si la frase lleva %tools%,
+// en su lugar va un enlace a la pantalla de herramientas.
 export function ErrorDetail({ message }: { message: string }) {
-  const [before, after] = message.split("herramientas");
+  const t = useT();
+  const text = translateError(t, message);
+  const [before, after] = text.split("%tools%");
   return (
     <span className="basis-full text-xs text-red-400/80">
       {after === undefined ? (
-        message
+        text
       ) : (
         <>
           {before}
           <Link href="/tools" className="underline decoration-red-400/40 underline-offset-2 hover:text-red-300">
-            herramientas
+            {t.common.tools}
           </Link>
           {after}
         </>

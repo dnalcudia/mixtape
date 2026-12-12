@@ -96,7 +96,7 @@ async function convert(
     child.stderr.on("data", (c: Buffer) => (stderr += c.toString()));
     child.on("error", reject);
     child.on("close", (code) =>
-      code === 0 ? resolve() : reject(new Error(stderr.trim().split("\n").pop() || "ffmpeg falló")),
+      code === 0 ? resolve() : reject(new Error(stderr.trim().split("\n").pop() || "ffmpegFailed")),
     );
   });
 }
@@ -139,7 +139,7 @@ export async function runExport(opts: ExportOptions, emit: (e: ExportEvent) => v
 
   const playlist = ["#EXTM3U"];
   for (const [i, track] of tracks.entries()) {
-    if (opts.signal?.aborted) throw new Error("Exportación cancelada");
+    if (opts.signal?.aborted) throw new Error("exportCancelled");
     emit({ type: "progress", done: i, total, title: track.title });
 
     const fileName = trackFileName(i + 1, total, track.title, format);

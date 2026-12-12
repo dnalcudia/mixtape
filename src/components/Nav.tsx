@@ -1,29 +1,56 @@
 "use client";
 // Navegación. Es de cliente porque usePathname (saber en qué página estamos) solo existe en el navegador.
+// Junto a "mixtape", el selector de idioma: "es · en · ja".
 
+import { useTransition } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-
-const LINKS = [
-  { href: "/", label: "descargar" },
-  { href: "/library", label: "biblioteca" },
-  { href: "/export", label: "exportar" },
-];
+import { setLocale } from "@/app/actions/locale";
+import { useLocale, useT } from "@/i18n/I18nProvider";
+import { LOCALES } from "@/i18n/locale";
 
 export default function Nav() {
   const pathname = usePathname();
+  const t = useT();
+  const locale = useLocale();
+  const [changing, startTransition] = useTransition();
+  const links = [
+    { href: "/", label: t.nav.download },
+    { href: "/library", label: t.nav.library },
+    { href: "/export", label: t.nav.export },
+  ];
   // Pestaña actual (por prefijo: /library?carpeta=3 sigue siendo "biblioteca")
-  const current = LINKS.findIndex((l) => (l.href === "/" ? pathname === "/" : pathname.startsWith(l.href)));
+  const current = links.findIndex((l) => (l.href === "/" ? pathname === "/" : pathname.startsWith(l.href)));
 
   return (
     // viewTransitionName: la navegación es un elemento aparte en la animación y se queda quieta (ver globals.css)
     <nav
-      className="mx-auto flex w-full max-w-2xl gap-6 px-6 pt-20 pb-16 text-sm"
+      className="mx-auto flex w-full max-w-2xl items-baseline gap-6 px-6 pt-20 pb-16 text-sm"
       style={{ viewTransitionName: "site-header" }}
     >
       <span className="text-neutral-500">mixtape</span>
+      {/* Idioma: el actual en claro. Cambiarlo guarda la cookie y vuelve a pintar la página (lo que suena sigue sonando) */}
+      <span
+        className={`flex gap-1.5 text-xs text-neutral-700 ${changing ? "opacity-50" : ""}`}
+        role="group"
+        aria-label={t.nav.language}
+      >
+        {LOCALES.map((code, i) => (
+          <span key={code} className="flex gap-1.5">
+            {i > 0 && <span aria-hidden>·</span>}
+            <button
+              onClick={() => code !== locale && startTransition(() => setLocale(code))}
+              className={code === locale ? "text-neutral-300" : "transition-colors hover:text-neutral-300"}
+              aria-pressed={code === locale}
+              lang={code}
+            >
+              {code}
+            </button>
+          </span>
+        ))}
+      </span>
       <span className="flex-1" />
-      {LINKS.map((link, i) => (
+      {links.map((link, i) => (
         // <Link> navega sin recargar la página entera (solo cambia el contenido).
         // transitionTypes: una pestaña a la derecha desliza hacia delante; a la izquierda, hacia atrás.
         <Link

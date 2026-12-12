@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { cleanTrack } from "./cleanTitle";
 import type { SearchSource, Track, UrlInfo } from "./types";
 import { friendlyToolError } from "./friendlyError";
+import type { ErrorCode } from "@/i18n/dictionaries";
 import { searchMusicSongs } from "./youtubeMusic";
 
 const execFileAsync = promisify(execFile);
@@ -11,7 +12,12 @@ const execFileAsync = promisify(execFile);
 const VALID_HOSTS = ["youtube.com", "youtu.be", "music.youtube.com"];
 
 // Error con un mensaje apto para mostrar al usuario.
-export class YoutubeError extends Error {}
+// Su mensaje es un código de error ("notUrl"…) que el navegador traduce
+export class YoutubeError extends Error {
+  constructor(code: ErrorCode) {
+    super(code);
+  }
+}
 
 // Comprueba que el texto sea una URL de YouTube; si no, lanza un error.
 export function parseYoutubeUrl(text: string): URL {
@@ -19,11 +25,11 @@ export function parseYoutubeUrl(text: string): URL {
   try {
     url = new URL(text.trim());
   } catch {
-    throw new YoutubeError("Eso no parece una URL.");
+    throw new YoutubeError("notUrl");
   }
   const host = url.hostname.replace(/^www\.|^m\./, "");
   if (!VALID_HOSTS.includes(host)) {
-    throw new YoutubeError("Solo se aceptan enlaces de YouTube.");
+    throw new YoutubeError("notYoutube");
   }
   return url;
 }
@@ -75,8 +81,8 @@ const UNAVAILABLE_TITLES = ["[Private video]", "[Deleted video]"];
 const PAGE_SIZE = 10;
 export const MAX_SEARCH_PAGES = 10; // hasta 100 resultados
 
-// Ejecuta yt-dlp y devuelve su JSON. `notFound` es el mensaje si el contenido no existe o es privado.
-async function runYtDlp(args: string[], notFound: string): Promise<YtDlpEntry> {
+// Ejecuta yt-dlp y devuelve su JSON. `notFound` es el código de error si el contenido no existe o es privado.
+async function runYtDlp(args: string[], notFound: ErrorCode): Promise<YtDlpEntry> {
   try {
     const { stdout } = await execFileAsync("yt-dlp", ["-J", "--no-warnings", ...args], {
       maxBuffer: 64 * 1024 * 1024, // el JSON de una canción pesa ~1 MB por la lista de formatos
@@ -116,7 +122,7 @@ async function fetchUrlInfo(text: string): Promise<UrlInfo> {
   const data = await runYtDlp(
     // playlist: modo rápido (no abre cada video); canción: ignora el &list= de la URL
     [playlist ? "--flat-playlist" : "--no-playlist", url.toString()],
-    "El video o la playlist es privado o no está disponible.",
+    "privateOrUnavailable",
   );
 
   if (data._type === "playlist") {
@@ -129,7 +135,7 @@ async function fetchUrlInfo(text: string): Promise<UrlInfo> {
 // Búsqueda por texto. Primero en YouTube Music: sus canciones son el audio oficial del disco.
 // Si ahí no hay nada que encaje (o no responde), se busca en los vídeos de YouTube.
 async function searchTracks(query: string, page: number, videosOnly: boolean): Promise<UrlInfo> {
-  if (query.length < 2) throw new YoutubeError("Escribe al menos 2 letras.");
+  if (query.length < 2) throw new YoutubeError("tooShort");
   const clean = query.slice(0, 200);
 
   let fallback: UrlInfo["fallback"];
@@ -151,12 +157,12 @@ async function searchVideos(clean: string, page: number): Promise<UrlInfo> {
   const last = page * PAGE_SIZE;
   const data = await runYtDlp(
     ["--flat-playlist", "--playlist-items", `${first}:${last}`, `ytsearch${last}:${clean}`],
-    "Sin resultados.",
+    "noResults",
   );
   const found = data.entries?.length ?? 0;
   // Sin duración suelen ser directos o canales: no sirven como canción
   const tracks = playlistTracks(data).filter((t) => t.duration);
-  if (tracks.length === 0) throw new YoutubeError(page > 1 ? "No hay más resultados." : "Sin resultados.");
+  if (tracks.length === 0) throw new YoutubeError(page > 1 ? "noMoreResults" : "noResults");
   return {
     kind: "search",
     title: clean,

@@ -7,6 +7,8 @@
 // Combinan bien: el mismo código, ±1 con la misma letra (8A → 7A / 9A) y el mismo número con la otra
 // letra (8A → 8B, la relativa mayor/menor). Sin efectos, sin dependencias: se usa en servidor y navegador.
 
+import type { Locale } from "../i18n/locale";
+
 export type Camelot = { number: number; letter: "A" | "B" };
 
 // Nombre de nota → clase de altura (do = 0, do# = 1 … si = 11). Essentia usa sostenidos y bemoles.
@@ -33,15 +35,31 @@ export function parseCamelot(code: string | null | undefined): Camelot | null {
   return match ? { number: Number(match[1]), letter: match[2] as "A" | "B" } : null;
 }
 
-const NOTE_NAMES = ["do", "do♯", "re", "mi♭", "mi", "fa", "fa♯", "sol", "la♭", "la", "si♭", "si"];
+// Nombres de las notas en cada idioma (de do a si). En japonés se usa el sistema tradicional:
+// ハ ニ ホ ヘ ト イ ロ = do re mi fa sol la si; 嬰 = sostenido, 変 = bemol; 長調 = mayor, 短調 = menor.
+const KEY_NAMES: Record<Locale, { notes: string[]; name: (note: string, major: boolean) => string }> = {
+  es: {
+    notes: ["do", "do♯", "re", "mi♭", "mi", "fa", "fa♯", "sol", "la♭", "la", "si♭", "si"],
+    name: (note, major) => `${note} ${major ? "mayor" : "menor"}`,
+  },
+  en: {
+    notes: ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"],
+    name: (note, major) => `${note} ${major ? "major" : "minor"}`,
+  },
+  ja: {
+    notes: ["ハ", "嬰ハ", "ニ", "変ホ", "ホ", "ヘ", "嬰ヘ", "ト", "変イ", "イ", "変ロ", "ロ"],
+    name: (note, major) => `${note}${major ? "長調" : "短調"}`,
+  },
+};
 
-// "8A" → "la menor" (para el texto al pasar el ratón)
-export function keyName(code: string): string {
+// "8A" → "la menor" / "A minor" / "イ短調" (para el detalle al pasar el ratón)
+export function keyName(code: string, locale: Locale = "es"): string {
   const c = parseCamelot(code);
   if (!c) return "";
+  const { notes, name } = KEY_NAMES[locale];
   // Deshace la cuenta de toCamelot: de la hora a la nota de la tonalidad mayor (×7 es su propia inversa en 12)
   const major = (((c.number - 8 + 12) % 12) * 7) % 12;
-  return c.letter === "B" ? `${NOTE_NAMES[major]} mayor` : `${NOTE_NAMES[(major + 9) % 12]} menor`;
+  return c.letter === "B" ? name(notes[major], true) : name(notes[(major + 9) % 12], false);
 }
 
 // Cuántos "pasos" hay entre dos tonalidades: 0 = la misma, 1 = combinan, 2 o más = se nota el salto.

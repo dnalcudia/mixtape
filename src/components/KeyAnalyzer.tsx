@@ -9,6 +9,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { AnalyzeResult } from "@/app/api/tracks/[id]/analyze/route";
+import { useT } from "@/i18n/I18nProvider";
+import { translateError } from "@/i18n/dictionaries";
 
 const WORKERS = 3;
 
@@ -25,6 +27,7 @@ type State =
   | { phase: "running"; done: number; total: number; title: string; failed: number };
 
 export default function KeyAnalyzer({ pending, onResult, onFinish }: Props) {
+  const t = useT();
   const [state, setState] = useState<State>({ phase: "idle", failed: 0, error: null });
   const abortRef = useRef<AbortController | null>(null);
 
@@ -75,10 +78,10 @@ export default function KeyAnalyzer({ pending, onResult, onFinish }: Props) {
       <div className="flex flex-col gap-2 text-neutral-500">
         <div className="flex items-baseline gap-4">
           <span className="min-w-0 flex-1 truncate tabular-nums">
-            analizando tonalidad {state.done}/{state.total} · {state.title}
+            {t.keys.analyzing(state.done, state.total, state.title)}
           </span>
           <button onClick={() => abortRef.current?.abort()} className="text-neutral-600 hover:text-neutral-300">
-            parar
+            {t.keys.stop}
           </button>
         </div>
         <span className="h-px bg-neutral-800">
@@ -91,19 +94,19 @@ export default function KeyAnalyzer({ pending, onResult, onFinish }: Props) {
     );
   }
 
-  if (state.error) return <p className="text-red-400">{state.error}</p>;
+  if (state.error) return <p className="text-red-400">{translateError(t, state.error)}</p>;
 
   // Siempre a la vista: sin nada pendiente, el botón queda desactivado y la línea dice por qué
   return (
     <p className="text-neutral-600">
-      {pending.length > 0 ? `${pending.length} sin tonalidad` : "todas las canciones tienen tonalidad"}
-      {state.failed > 0 && ` (${state.failed} fallaron)`} ·{" "}
+      {pending.length > 0 ? t.keys.pending(pending.length) : t.keys.allDone}
+      {state.failed > 0 && t.keys.failed(state.failed)} ·{" "}
       <button
         onClick={start}
         disabled={pending.length === 0}
         className="text-neutral-300 hover:text-white disabled:cursor-default disabled:text-neutral-700"
       >
-        analizar →
+        {t.keys.analyze}
       </button>
     </p>
   );

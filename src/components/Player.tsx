@@ -3,6 +3,7 @@
 // su único estado propio es si el menú ⋯ está abierto.
 
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/i18n/I18nProvider";
 
 type Props = {
   title: string;
@@ -71,6 +72,7 @@ function ShuffleIcon() {
 export default function Player(props: Props) {
   const { title, artist, playing, time, duration, position, queueLength, shuffle, crossfade, crossfadeOptions } = props;
   const { onToggle, onNext, onPrevious, onShuffle, onCrossfade, onSeek, onClose, volume, onVolume, onMute } = props;
+  const t = useT();
   const progress = duration ? Math.min(time / duration, 1) : 0;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -101,7 +103,7 @@ export default function Player(props: Props) {
           onSeek(((e.clientX - box.left) / box.width) * duration);
         }}
         role="slider"
-        aria-label="Posición"
+        aria-label={t.player.position}
         aria-valuemin={0}
         aria-valuemax={Math.round(duration)}
         aria-valuenow={Math.round(time)}
@@ -114,17 +116,17 @@ export default function Player(props: Props) {
 
       <div className="mx-auto flex max-w-2xl items-center gap-4 px-6 pb-4">
         <div className="flex items-center gap-3 text-neutral-400">
-          <button onClick={onPrevious} className="hover:text-white" aria-label="Anterior">
+          <button onClick={onPrevious} className="hover:text-white" aria-label={t.player.previous}>
             <SkipIcon flip />
           </button>
           <button
             onClick={onToggle}
             className="w-5 text-center text-neutral-200 hover:text-white"
-            aria-label={playing ? "Pausa" : "Reproducir"}
+            aria-label={playing ? t.player.pause : t.player.play}
           >
             {playing ? "❚❚" : "▶"}
           </button>
-          <button onClick={onNext} className="hover:text-white" aria-label="Siguiente">
+          <button onClick={onNext} className="hover:text-white" aria-label={t.player.next}>
             <SkipIcon />
           </button>
         </div>
@@ -135,7 +137,7 @@ export default function Player(props: Props) {
         {/* Posición en la cola: solo al pasar el ratón por el reproductor */}
         {queueLength > 1 && (
           <span className="max-w-0 overflow-hidden whitespace-nowrap tabular-nums text-neutral-600 opacity-0 transition-all duration-300 group-hover/player:max-w-24 group-hover/player:opacity-100 group-focus-within/player:max-w-24 group-focus-within/player:opacity-100">
-            {position} de {queueLength}
+            {t.player.of(position, queueLength)}
           </span>
         )}
         <span className="tabular-nums text-neutral-500">
@@ -146,7 +148,7 @@ export default function Player(props: Props) {
           <button
             onClick={onMute}
             className={volume === 0 ? "text-neutral-300 hover:text-white" : "text-neutral-600 hover:text-neutral-300"}
-            aria-label={volume === 0 ? "Quitar silencio" : "Silenciar"}
+            aria-label={volume === 0 ? t.player.unmute : t.player.mute}
           >
             <VolumeIcon volume={volume} />
           </button>
@@ -161,7 +163,7 @@ export default function Player(props: Props) {
             data-own-focus
             // --fill: hasta dónde se pinta la parte "llena" de la barra (ver globals.css)
             style={{ "--fill": `${volume * 100}%` } as React.CSSProperties}
-            aria-label="Volumen"
+            aria-label={t.player.volume}
             aria-valuetext={`${Math.round(volume * 100)} %`}
           />
         </div>
@@ -169,8 +171,8 @@ export default function Player(props: Props) {
           onClick={onShuffle}
           className={shuffle ? "text-neutral-100" : "text-neutral-600 hover:text-neutral-300"}
           aria-pressed={shuffle}
-          aria-label="Aleatorio"
-          title={shuffle ? "Aleatorio: activado" : "Aleatorio"}
+          aria-label={t.player.shuffle}
+          title={shuffle ? t.player.shuffleOn : t.player.shuffle}
         >
           <ShuffleIcon />
         </button>
@@ -179,7 +181,7 @@ export default function Player(props: Props) {
           <button
             onClick={() => setMenuOpen((open) => !open)}
             className={menuOpen ? "text-white" : "text-neutral-600 hover:text-neutral-300"}
-            aria-label="Más opciones"
+            aria-label={t.player.more}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
           >
@@ -190,7 +192,7 @@ export default function Player(props: Props) {
               role="menu"
               className="animate-pop absolute right-0 bottom-full mb-3 w-44 rounded-xl border border-neutral-800 bg-neutral-950/95 p-1 shadow-[0_16px_48px_-12px_rgba(0,0,0,0.9)] backdrop-blur-md [transform-origin:bottom_right]"
             >
-              <p className="px-3 pt-1.5 pb-1 text-xs text-neutral-600">fundido entre canciones</p>
+              <p className="px-3 pt-1.5 pb-1 text-xs text-neutral-600">{t.player.crossfade}</p>
               {crossfadeOptions.map((seconds) => (
                 <button
                   key={seconds}
@@ -202,14 +204,14 @@ export default function Player(props: Props) {
                   }}
                   className={`flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left hover:bg-neutral-900 ${seconds === crossfade ? "text-neutral-100" : "text-neutral-400"}`}
                 >
-                  {seconds ? `${seconds} s` : "sin fundido"}
+                  {seconds ? `${seconds} s` : t.player.noCrossfade}
                   {seconds === crossfade && <span aria-hidden>✓</span>}
                 </button>
               ))}
             </div>
           )}
         </div>
-        <button onClick={onClose} className="text-neutral-600 hover:text-neutral-300" aria-label="Cerrar reproductor">
+        <button onClick={onClose} className="text-neutral-600 hover:text-neutral-300" aria-label={t.player.close}>
           ×
         </button>
       </div>

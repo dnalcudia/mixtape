@@ -41,8 +41,9 @@ export type QueueJob = {
   artist: string;
   status: JobStatus;
   progress: number; // 0–100
-  error?: string;
+  error?: string; // código de error (ver src/i18n/dictionaries.ts)
 };
 
-// Formato de los errores que devuelve la API
+// Formato de los errores que devuelve la API. error es casi siempre un código ("noResults"…) que el
+// navegador traduce con translateError; si no lo es (salida técnica de ffmpeg), se muestra tal cual.
 export type ApiError = { error: string };

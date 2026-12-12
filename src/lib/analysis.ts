@@ -14,7 +14,7 @@ const SCRIPT = path.join(process.cwd(), "scripts", "analyze.py");
 
 export type KeyAnalysis = { key: string; strength: number; bpm: number }; // key = código Camelot
 
-// Error con un mensaje para la persona: "falta Essentia" se distingue de "esta canción falló"
+// "Falta Essentia" se distingue de "esta canción falló". Los mensajes son códigos de error que traduce el navegador
 export class AnalysisUnavailable extends Error {}
 
 export async function analyzeFile(filePath: string): Promise<KeyAnalysis> {
@@ -33,13 +33,13 @@ export async function analyzeFile(filePath: string): Promise<KeyAnalysis> {
       child.on("close", (exitCode) => resolve({ code: exitCode, stdout: out, stderr: err }));
     },
   ).catch(() => {
-    throw new AnalysisUnavailable("No se encontró Python. Instala el análisis con: npm run setup:analysis");
+    throw new AnalysisUnavailable("noPython");
   });
 
   if (/No module named ['"]?essentia/.test(stderr)) {
-    throw new AnalysisUnavailable("Falta Essentia. Instálalo con: npm run setup:analysis");
+    throw new AnalysisUnavailable("noEssentia");
   }
-  if (code !== 0) throw new Error(stderr.trim().split("\n").pop() || "El análisis falló");
+  if (code !== 0) throw new Error(stderr.trim().split("\n").pop() || "analysisFailed");
 
   // Validar lo que devuelve el script antes de guardarlo
   const data = JSON.parse(stdout) as { key?: unknown; scale?: unknown; strength?: unknown; bpm?: unknown };
@@ -47,7 +47,7 @@ export async function analyzeFile(filePath: string): Promise<KeyAnalysis> {
   const strength = Number(data.strength);
   const bpm = Number(data.bpm);
   if (!key || !(strength >= 0 && strength <= 1) || !(bpm > 0 && bpm < 400)) {
-    throw new Error("El análisis devolvió datos raros");
+    throw new Error("analysisOdd");
   }
   return { key, strength, bpm };
 }

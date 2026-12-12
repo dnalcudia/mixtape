@@ -54,6 +54,15 @@ describe("parseCamelot y keyName", () => {
     expect(keyName("4A")).toBe("fa menor");
     expect(keyName("6B")).toBe("si♭ mayor");
   });
+
+  it("también en inglés y japonés", () => {
+    expect(keyName("8A", "en")).toBe("A minor");
+    expect(keyName("8B", "en")).toBe("C major");
+    expect(keyName("8A", "ja")).toBe("イ短調");
+    expect(keyName("8B", "ja")).toBe("ハ長調");
+    expect(keyName("11A", "ja")).toBe("嬰ヘ短調");
+    expect(keyName("6B", "ja")).toBe("変ロ長調");
+  });
 });
 
 describe("compatibilidad", () => {

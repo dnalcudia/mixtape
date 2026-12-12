@@ -13,7 +13,8 @@
 body {
   background: #0a0a0a;
   color: #e5e5e5;
-  font-family: var(--font-sans), system-ui, sans-serif;
+  /* Geist no tiene kanji ni kana: en japonés, el navegador pasa a la siguiente fuente de la lista */
+  font-family: var(--font-sans), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
 }
 
 /* Con las ondas de fondo, el texto lleva un halo del color del fondo: se lee aunque una onda pase por detrás.

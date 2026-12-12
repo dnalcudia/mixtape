@@ -3,8 +3,10 @@
 // y puede usar estado (useState) y eventos (onSubmit, onChange). No puede usar Node.
 
 import { useState } from "react";
-import { ErrorDetail, STATUS_LABEL } from "./DownloadQueue";
+import { ErrorDetail } from "./DownloadQueue";
 import { useQueueJobs } from "./useQueueJobs";
+import { useT } from "@/i18n/I18nProvider";
+import { translateError } from "@/i18n/dictionaries";
 import type { ApiError, Track, UrlInfo } from "@/lib/types";
 
 // Una fila de la vista previa: la canción más lo que el usuario puede cambiar.
@@ -56,6 +58,7 @@ function formatDuration(seconds: number | null): string {
 }
 
 export default function UrlPreview() {
+  const t = useT();
   const [url, setUrl] = useState("");
   const [status, setStatus] = useState<Status>({ state: "idle" });
   // Las páginas ya cargadas se guardan por número: al volver a una no se pide de nuevo
@@ -239,16 +242,16 @@ export default function UrlPreview() {
           required
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="enlace de youtube o búsqueda"
+          placeholder={t.download.placeholder}
           className="flex-1 bg-transparent py-3 outline-none placeholder:text-neutral-600"
-          aria-label="Enlace de YouTube o búsqueda"
+          aria-label={t.download.inputLabel}
         />
         <button
           type="submit"
           disabled={status.state === "loading"}
           className="text-neutral-400 hover:text-white disabled:text-neutral-600"
         >
-          {status.state === "loading" ? "buscando…" : "ver"}
+          {status.state === "loading" ? t.download.searching : t.download.view}
         </button>
       </form>
 
@@ -256,7 +259,7 @@ export default function UrlPreview() {
         <p className="flex justify-between gap-4 text-red-400">
           <ErrorDetail message={status.message} />
           <button onClick={clear} className="text-neutral-600 hover:text-neutral-300">
-            quitar
+            {t.download.remove}
           </button>
         </p>
       )}
@@ -270,44 +273,44 @@ export default function UrlPreview() {
         >
           <div className="flex items-baseline justify-between gap-4 text-neutral-500">
             <span className="truncate">
-              {status.kind === "playlist" ? status.title : isSearch ? `«${status.title}»` : "canción"}
+              {status.kind === "playlist" ? status.title : isSearch ? t.download.query(status.title) : t.download.song}
             </span>
             {/* Minimalista: solo lo que se puede hacer ahora. Sin nada elegido, solo × */}
             <span className="flex shrink-0 items-baseline gap-5 tabular-nums">
               {sending ? (
-                <span>enviando…</span>
+                <span>{t.download.sending}</span>
               ) : locked ? (
-                <span>descargando · quedan {pending}</span>
+                <span>{t.download.downloadingLeft(pending)}</span>
               ) : (
                 selected.length > 0 && (
                   <button onClick={handleDownload} className="text-neutral-100 transition-colors hover:text-white">
-                    descargar {selected.length} · {formatDuration(totalDuration)} →
+                    {t.download.downloadButton(selected.length, formatDuration(totalDuration))}
                   </button>
                 )
               )}
               <button
                 onClick={dismiss}
                 className="-my-1 px-1 text-base leading-none text-neutral-600 transition-colors hover:text-neutral-200"
-                aria-label="Quitar resultados"
-                title="Quitar resultados"
+                aria-label={t.download.dismiss}
+                title={t.download.dismiss}
               >
                 ×
               </button>
             </span>
           </div>
 
-          {queueError && <p className="-mt-2 text-xs text-red-400">{queueError}</p>}
-          {isPlaylist && <p className="-mt-2 text-xs text-neutral-600">se guardarán en la carpeta «{status.title}»</p>}
+          {queueError && <p className="-mt-2 text-xs text-red-400">{translateError(t, queueError)}</p>}
+          {isPlaylist && <p className="-mt-2 text-xs text-neutral-600">{t.download.savedInFolder(status.title)}</p>}
 
           {/* De dónde salen los resultados de una búsqueda */}
           {isSearch && source === "youtube" && (
             <p className="-mt-2 text-xs text-neutral-600">
               {status.fallback === "not-found"
-                ? "no está en YouTube Music · "
+                ? t.download.notOnMusic
                 : status.fallback === "unavailable"
-                  ? "YouTube Music no respondió · "
+                  ? t.download.musicDown
                   : ""}
-              vídeos de YouTube
+              {t.download.youtubeVideos}
             </p>
           )}
 
@@ -321,7 +324,7 @@ export default function UrlPreview() {
                 disabled={locked}
                 onChange={(e) => selectAll(e.target.checked)}
               />
-              {isSearch ? "todas en esta página" : "todas"}
+              {isSearch ? t.download.allOnPage : t.common.all}
             </label>
           )}
 
@@ -339,7 +342,7 @@ export default function UrlPreview() {
                     checked={row.selected}
                     disabled={locked}
                     onChange={(e) => updateRow(row.id, { selected: e.target.checked })}
-                    aria-label={`Seleccionar ${row.title}`}
+                    aria-label={t.download.select(row.title)}
                   />
                   <div className="flex min-w-0 flex-1 flex-col">
                     <input
@@ -347,25 +350,25 @@ export default function UrlPreview() {
                       onChange={(e) => updateRow(row.id, { title: e.target.value })}
                       title={`YouTube: ${row.originalTitle}`} // título original al pasar el ratón
                       className="truncate bg-transparent text-neutral-100 outline-none"
-                      aria-label="Título"
+                      aria-label={t.common.title}
                     />
                     <input
                       value={row.artist}
                       onChange={(e) => updateRow(row.id, { artist: e.target.value })}
                       className="truncate bg-transparent text-neutral-500 outline-none"
-                      aria-label="Artista"
+                      aria-label={t.common.artist}
                     />
                   </div>
                   {/* Estado en la cola: en cola · 45 % · midiendo volumen · lista · ya estaba · error */}
                   {job ? (
                     <span
                       className={`text-xs tabular-nums ${job.status === "error" ? "text-red-400" : job.status === "done" || job.status === "skipped" ? "text-neutral-300" : "text-neutral-400"}`}
-                      title={job.error}
+                      title={job.error && translateError(t, job.error).replace("%tools%", t.common.tools)}
                     >
-                      {job.status === "downloading" ? `${Math.round(job.progress)}%` : STATUS_LABEL[job.status]}
+                      {job.status === "downloading" ? `${Math.round(job.progress)}%` : t.status[job.status]}
                     </span>
                   ) : (
-                    row.duplicate && <span className="text-xs text-neutral-500">duplicada</span>
+                    row.duplicate && <span className="text-xs text-neutral-500">{t.common.duplicate}</span>
                   )}
                   {/* Al buscar por nombre: abrir el vídeo en YouTube para escucharlo antes de decidir.
                     target="_blank" abre otra pestaña; rel="noopener noreferrer" impide que esa pestaña
@@ -380,8 +383,8 @@ export default function UrlPreview() {
                       target="_blank"
                       rel="noopener noreferrer"
                       className={`transition-colors hover:text-neutral-200 ${row.source ? "text-neutral-400" : "text-neutral-600"}`}
-                      title={`Abrir en ${row.source ? "YouTube Music" : "YouTube"}: ${row.originalTitle}`}
-                      aria-label={`Abrir «${row.title}» en ${row.source ? "YouTube Music" : "YouTube"}`}
+                      title={t.download.openIn(row.source ? "YouTube Music" : "YouTube", row.originalTitle)}
+                      aria-label={t.download.openIn(row.source ? "YouTube Music" : "YouTube", row.title)}
                     >
                       {row.source ? "youtube music ↗" : "youtube ↗"}
                     </a>
@@ -411,7 +414,7 @@ export default function UrlPreview() {
                   >
                     ←
                   </button>
-                  <span>{loadingPage ? "…" : knownTotal ? `página ${page} de ${pageCount}` : `página ${page}`}</span>
+                  <span>{loadingPage ? "…" : knownTotal ? t.download.pageOf(page, pageCount) : t.download.page(page)}</span>
                   <button
                     onClick={() => goToPage(page + 1)}
                     disabled={(!hasMore && !pages[page + 1]) || loadingPage}
@@ -429,7 +432,7 @@ export default function UrlPreview() {
                   onClick={() => status.state === "ready" && load(status.title, true)}
                   className="text-neutral-600 transition-colors hover:text-neutral-300"
                 >
-                  buscar en vídeos de YouTube
+                  {t.download.searchVideos}
                 </button>
               )}
             </div>

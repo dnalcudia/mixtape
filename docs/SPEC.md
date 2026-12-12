@@ -202,3 +202,20 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
        (una sube, la siguiente baja) para que el tempo también enlace.
    - El orden armónico se calcula en el navegador: varios recorridos "voraces" (de cada canción, siempre a la más
      compatible que quede) y se queda el mejor, luego se pule con 2-opt (dar la vuelta a tramos si mejora).
+15. **Idiomas**: la interfaz en **español, inglés y japonés**.
+   - Al abrir sin haber elegido: el idioma del navegador (`Accept-Language`, con sus pesos `q`) si es inglés o
+     japonés; si no, español. Implementación: `pickLocale` en `src/i18n/locale.ts`, con tests.
+   - Selector "es · en · ja" en la navegación, junto a "mixtape". La elección se guarda en la cookie
+     `mixtape-lang` (1 año) con una Server Action; el servidor la lee al pintar, así que no hay parpadeo.
+   - Sin rutas por idioma (`/en/...`): es una app local, sin buscadores ni enlaces compartidos.
+   - Diccionarios en TypeScript: `src/i18n/es.ts`, `en.ts`, `ja.ts`. El español define el tipo; si a otro idioma
+     le falta o le sobra una frase, TypeScript no compila. Las frases con números son funciones (plurales).
+     **Toda frase nueva de la interfaz va en los tres diccionarios.**
+   - Servidor: `getT()` (`src/i18n/server.ts`). Cliente: `useT()` (`src/i18n/I18nProvider.tsx`).
+   - Errores de la cola de descargas: el servidor guarda un **código** ("geoBlocked"…) y el navegador lo traduce,
+     porque la cola sigue viva aunque se cambie de idioma. Las respuestas de la API se traducen con la cookie
+     de la petición. La salida técnica de ffmpeg se deja tal cual.
+   - Tonalidades en cada idioma: "la menor" / "A minor" / "イ短調"; el orden alfabético usa el del idioma.
+   - No se traducen: títulos, artistas, carpetas, el nombre por defecto del mix ("mixtape"), las reglas de
+     limpieza de títulos, ni los comentarios y la documentación (siguen en español).
+   - Japonés: Geist no tiene kanji; se usa la fuente del sistema (Hiragino Sans) como respaldo.

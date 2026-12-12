@@ -12,8 +12,7 @@ export type ToolId = "yt-dlp" | "ffmpeg";
 export type ToolAction = "install" | "update";
 
 export type ToolStatus = {
-  id: ToolId;
-  purpose: string;
+  id: ToolId; // para qué sirve cada una lo dice la interfaz, en su idioma (t.tools.purpose)
   installed: boolean;
   version: string | null;
   manager: "brew" | "self" | "manual" | null; // cómo se actualiza: Homebrew, "yt-dlp -U", o a mano
@@ -21,10 +20,9 @@ export type ToolStatus = {
 
 export type ToolsReport = { tools: ToolStatus[]; brew: string | null; platform: NodeJS.Platform };
 
-const TOOLS: Record<ToolId, { purpose: string; versionArgs: string[]; parse: (out: string) => string | null }> = {
-  "yt-dlp": { purpose: "descarga el audio de YouTube", versionArgs: ["--version"], parse: (o) => o.trim() || null },
+const TOOLS: Record<ToolId, { versionArgs: string[]; parse: (out: string) => string | null }> = {
+  "yt-dlp": { versionArgs: ["--version"], parse: (o) => o.trim() || null },
   ffmpeg: {
-    purpose: "convierte a MP3 / M4A y mide el volumen",
     versionArgs: ["-version"],
     parse: (o) => o.match(/ffmpeg version (\S+)/)?.[1] ?? null,
   },
@@ -70,7 +68,7 @@ export async function checkTools(): Promise<ToolsReport> {
   const brewPrefix = brew ? path.dirname(path.dirname(brew)) : null; // /opt/homebrew
   const tools = await Promise.all(
     (Object.keys(TOOLS) as ToolId[]).map(async (id): Promise<ToolStatus> => {
-      const { purpose, versionArgs, parse } = TOOLS[id];
+      const { versionArgs, parse } = TOOLS[id];
       const output = await run(id, versionArgs);
       const version = output ? parse(output) : null;
       const location = locate(id);
@@ -82,7 +80,7 @@ export async function checkTools(): Promise<ToolsReport> {
           manager = "self"; // el ejecutable oficial se actualiza solo con -U
         else manager = "manual";
       } else if (brew) manager = "brew"; // no está, pero se puede instalar con Homebrew
-      return { id, purpose, installed: version !== null, version, manager };
+      return { id, installed: version !== null, version, manager };
     }),
   );
   return { tools, brew, platform: process.platform };

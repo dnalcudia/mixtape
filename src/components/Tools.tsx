@@ -4,8 +4,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ToolAction, ToolId, ToolsReport } from "@/lib/tools";
+import { useT } from "@/i18n/I18nProvider";
+import { translateError } from "@/i18n/dictionaries";
 
 export default function Tools() {
+  const t = useT();
   const [report, setReport] = useState<ToolsReport | null>(null);
   const [running, setRunning] = useState<ToolId | null>(null);
   const [log, setLog] = useState("");
@@ -39,8 +42,8 @@ export default function Tools() {
         body: JSON.stringify({ tool, action }),
       });
       if (!response.ok || !response.body) {
-        const { error } = await response.json().catch(() => ({ error: "No se pudo empezar." }));
-        setLog(`✗ ${error}`);
+        const { error } = await response.json().catch(() => ({ error: t.tools.couldNotStart }));
+        setLog(`✗ ${translateError(t, error)}`);
         return;
       }
       const reader = response.body.getReader();
@@ -51,23 +54,20 @@ export default function Tools() {
         setLog((previous) => previous + decoder.decode(value, { stream: true }));
       }
     } catch {
-      setLog((previous) => previous + "\n✗ se cortó la conexión con la app");
+      setLog((previous) => previous + `\n✗ ${t.tools.connectionLost}`);
     } finally {
       setRunning(null);
       refresh();
     }
   }
 
-  if (!report) return <p className="text-neutral-600">comprobando…</p>;
+  if (!report) return <p className="text-neutral-600">{t.tools.checking}</p>;
 
   return (
     <div className="flex flex-col gap-10">
       <div className="flex flex-col gap-2">
-        <h1 className="text-base text-neutral-100">herramientas</h1>
-        <p className="text-neutral-500">
-          Mixtape usa dos programas externos. YouTube cambia a menudo: si una descarga falla, lo primero es actualizar
-          yt-dlp.
-        </p>
+        <h1 className="text-base text-neutral-100">{t.tools.title}</h1>
+        <p className="text-neutral-500">{t.tools.intro}</p>
       </div>
 
       <ul className="flex flex-col">
@@ -77,9 +77,9 @@ export default function Tools() {
           return (
             <li key={tool.id} className="flex items-baseline gap-4 border-t border-neutral-900 py-3">
               <span className="w-16 text-neutral-100">{tool.id}</span>
-              <span className="min-w-0 flex-1 truncate text-neutral-600">{tool.purpose}</span>
+              <span className="min-w-0 flex-1 truncate text-neutral-600">{t.tools.purpose[tool.id]}</span>
               <span className={`tabular-nums ${tool.installed ? "text-neutral-400" : "text-red-400"}`}>
-                {tool.installed ? tool.version : "no instalado"}
+                {tool.installed ? tool.version : t.tools.notInstalled}
               </span>
               {canRun ? (
                 <button
@@ -87,14 +87,14 @@ export default function Tools() {
                   disabled={running !== null}
                   className="w-20 text-right text-neutral-300 hover:text-white disabled:text-neutral-700"
                 >
-                  {running === tool.id ? "…" : tool.installed ? "actualizar" : "instalar"}
+                  {running === tool.id ? "…" : tool.installed ? t.tools.update : t.tools.install}
                 </button>
               ) : (
                 <span
                   className="w-20 text-right text-neutral-700"
-                  title="Instalado fuera de Homebrew: actualízalo a mano"
+                  title={t.tools.manualHint}
                 >
-                  a mano
+                  {t.tools.manual}
                 </span>
               )}
             </li>
@@ -104,14 +104,11 @@ export default function Tools() {
 
       {!report.brew && (
         <div className="flex flex-col gap-2 text-neutral-500">
-          <p>
-            Para instalar y actualizar desde aquí hace falta <span className="text-neutral-200">Homebrew</span>. Se
-            instala una vez desde la Terminal (pide tu contraseña), siguiendo las instrucciones de brew.sh:
-          </p>
+          <p>{t.tools.brewNeeded}</p>
           <code className="block overflow-x-auto rounded-lg bg-neutral-900 px-3 py-2 text-xs text-neutral-300">
             /bin/bash -c &quot;$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)&quot;
           </code>
-          <p>Después, vuelve a esta página.</p>
+          <p>{t.tools.comeBack}</p>
         </div>
       )}
 
