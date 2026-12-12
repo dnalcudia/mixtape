@@ -212,9 +212,10 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      le falta o le sobra una frase, TypeScript no compila. Las frases con números son funciones (plurales).
      **Toda frase nueva de la interfaz va en los tres diccionarios.**
    - Servidor: `getT()` (`src/i18n/server.ts`). Cliente: `useT()` (`src/i18n/I18nProvider.tsx`).
-   - Errores de la cola de descargas: el servidor guarda un **código** ("geoBlocked"…) y el navegador lo traduce,
-     porque la cola sigue viva aunque se cambie de idioma. Las respuestas de la API se traducen con la cookie
-     de la petición. La salida técnica de ffmpeg se deja tal cual.
+   - Errores del servidor (cola de descargas y respuestas de la API): se mandan como **código** ("geoBlocked"…)
+     y el navegador los traduce (`translateError`). Así la cola, que sigue viva aunque se cambie de idioma, no
+     necesita saberlo. Lo que no es un código conocido (la salida técnica de ffmpeg) se muestra tal cual.
+     "%tools%" en una frase se convierte en un enlace a herramientas.
    - Tonalidades en cada idioma: "la menor" / "A minor" / "イ短調"; el orden alfabético usa el del idioma.
    - No se traducen: títulos, artistas, carpetas, el nombre por defecto del mix ("mixtape"), las reglas de
      limpieza de títulos, ni los comentarios y la documentación (siguen en español).
