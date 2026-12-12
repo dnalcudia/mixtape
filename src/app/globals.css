@@ -82,23 +82,44 @@ input:not([type="checkbox"]):not([data-own-focus]):focus-visible {
 }
 
 /* Furigana (japonés, ver src/i18n/ruby.tsx): la lectura encima, pequeña y más tenue que el kanji.
-   inline-block + padding-top: el grupo de kanji reserva sitio arriba (la línea crece solo donde hay furigana).
-   La lectura va en position: absolute, centrada: puede sobresalir por los lados sin separar los kanji. */
+   La lectura va en position: absolute, centrada: puede sobresalir por los lados sin separar los kanji.
+   Apagada, está oculta y sin hueco. Al encenderla (data-furigana, ver I18nProvider), la línea se abre por arriba
+   (padding-top) y la lectura aparece desvaneciéndose mientras baja un poco hasta su sitio; al apagarla, al revés. */
 .furigana {
   position: relative;
   display: inline-block;
-  padding-top: 0.6em;
+  padding-top: 0;
+  transition: padding-top 260ms cubic-bezier(0.2, 0, 0, 1);
 }
 .furigana-reading {
   position: absolute;
   top: 0;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, 0.35em);
   font-size: 0.5em;
   line-height: 1;
   white-space: nowrap;
-  opacity: 0.65;
+  opacity: 0;
   pointer-events: none;
+  user-select: none;
+  transition:
+    opacity 220ms ease,
+    transform 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+[data-furigana] .furigana {
+  padding-top: 0.6em;
+}
+[data-furigana] .furigana-reading {
+  opacity: 0.65;
+  transform: translate(-50%, 0);
+  /* Al encender: primero se abre el hueco y, un instante después, aparece la lectura */
+  transition-delay: 60ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .furigana,
+  .furigana-reading {
+    transition: none;
+  }
 }
 
 /* Control de volumen: una línea de 1 px (más gruesa al pasar el ratón) con la parte llena en gris claro y un

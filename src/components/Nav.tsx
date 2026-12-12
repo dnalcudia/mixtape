@@ -5,7 +5,7 @@
 import { useTransition } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { setFurigana, setLocale } from "@/app/actions/locale";
+import { setLocale } from "@/app/actions/locale";
 import { useFurigana, useLocale, useRuby, useT } from "@/i18n/I18nProvider";
 import { LOCALES } from "@/i18n/locale";
 
@@ -54,9 +54,9 @@ export default function Nav() {
       {/* Solo en japonés: lecturas en hiragana sobre los kanji (se guarda en una cookie, como el idioma) */}
       {locale === "ja" && (
         <button
-          onClick={() => startTransition(() => setFurigana(!furigana))}
-          className={`text-xs transition-colors ${furigana ? "text-neutral-300" : "text-neutral-700 hover:text-neutral-300"}`}
-          aria-pressed={furigana}
+          onClick={furigana.toggle}
+          className={`text-xs transition-colors ${furigana.on ? "text-neutral-300" : "text-neutral-700 hover:text-neutral-300"}`}
+          aria-pressed={furigana.on}
           title={t.nav.furigana}
         >
           ふりがな

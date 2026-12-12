@@ -20,7 +20,7 @@ export async function getFurigana(): Promise<boolean> {
   return (await cookies()).get(FURIGANA_COOKIE)?.value === "1";
 }
 
-// r(texto): el texto con furigana si toca (japonés con la furigana encendida)
+// r(texto): en japonés, el texto con sus lecturas (se ven si la furigana está encendida)
 export async function getRuby(): Promise<Rubify> {
-  return rubify(await getLocale(), await getFurigana());
+  return rubify(await getLocale());
 }

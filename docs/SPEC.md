@@ -223,6 +223,10 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - **Furigana** (lectura en hiragana encima de los kanji), solo en japonés:
      - Interruptor "ふりがな" junto al selector, solo visible en japonés. Apagado por defecto; se guarda en la
        cookie `mixtape-furigana`, como el idioma.
+     - Encender y apagar es inmediato y animado: en japonés las lecturas van siempre en la página, ocultas, y el
+       interruptor solo cambia `data-furigana` en el navegador (sin volver al servidor). Con CSS la línea se abre
+       por arriba y la lectura aparece desvaneciéndose mientras baja a su sitio (~0,25 s); al apagar, al revés.
+       Sin animación si el sistema pide reducir el movimiento.
      - Las lecturas no van en `ja.ts` sino en un glosario aparte (`src/i18n/furigana.ts`): cada grupo de kanji
        de la interfaz con su lectura. Un test comprueba que ningún kanji de `ja.ts` se queda sin lectura y que el
        glosario no guarda lecturas que ya no se usan. Si una frase nueva necesita otra lectura para los mismos

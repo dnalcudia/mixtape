@@ -16,7 +16,8 @@ export async function setLocale(locale: unknown): Promise<void> {
   refresh();
 }
 
-// Furigana encendida o apagada (solo se nota en japonés)
+// Furigana encendida o apagada (solo se nota en japonés). Sin refresh(): el navegador ya la ha
+// mostrado u ocultado al pulsar; esto solo la recuerda para la próxima vez.
 export async function setFurigana(on: unknown): Promise<void> {
   if (typeof on !== "boolean") return;
   (await cookies()).set(FURIGANA_COOKIE, on ? "1" : "0", {
@@ -25,5 +26,4 @@ export async function setFurigana(on: unknown): Promise<void> {
     path: "/",
     httpOnly: true,
   });
-  refresh();
 }
