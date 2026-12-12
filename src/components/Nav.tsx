@@ -1,18 +1,20 @@
 "use client";
 // Navegación. Es de cliente porque usePathname (saber en qué página estamos) solo existe en el navegador.
-// Junto a "mixtape", el selector de idioma: "es · en · ja".
+// Junto a "mixtape", el selector de idioma: "es · en · ja" y, en japonés, el interruptor "ふりがな".
 
 import { useTransition } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { setLocale } from "@/app/actions/locale";
-import { useLocale, useT } from "@/i18n/I18nProvider";
+import { setFurigana, setLocale } from "@/app/actions/locale";
+import { useFurigana, useLocale, useRuby, useT } from "@/i18n/I18nProvider";
 import { LOCALES } from "@/i18n/locale";
 
 export default function Nav() {
   const pathname = usePathname();
   const t = useT();
   const locale = useLocale();
+  const furigana = useFurigana();
+  const r = useRuby();
   const [changing, startTransition] = useTransition();
   const links = [
     { href: "/", label: t.nav.download },
@@ -49,6 +51,17 @@ export default function Nav() {
           </span>
         ))}
       </span>
+      {/* Solo en japonés: lecturas en hiragana sobre los kanji (se guarda en una cookie, como el idioma) */}
+      {locale === "ja" && (
+        <button
+          onClick={() => startTransition(() => setFurigana(!furigana))}
+          className={`text-xs transition-colors ${furigana ? "text-neutral-300" : "text-neutral-700 hover:text-neutral-300"}`}
+          aria-pressed={furigana}
+          title={t.nav.furigana}
+        >
+          ふりがな
+        </button>
+      )}
       <span className="flex-1" />
       {links.map((link, i) => (
         // <Link> navega sin recargar la página entera (solo cambia el contenido).
@@ -59,7 +72,7 @@ export default function Nav() {
           transitionTypes={i > current ? ["nav-forward"] : i < current ? ["nav-back"] : []}
           className={i === current ? "text-neutral-100" : "text-neutral-600 hover:text-neutral-300"}
         >
-          {link.label}
+          {r(link.label)}
         </Link>
       ))}
     </nav>

@@ -21,7 +21,7 @@ import SelectionBar from "./SelectionBar";
 import SortControl from "./SortControl";
 import KeyAnalyzer from "./KeyAnalyzer";
 import KeyBadge from "./KeyBadge";
-import { useLocale, useT } from "@/i18n/I18nProvider";
+import { useLocale, useRuby, useT } from "@/i18n/I18nProvider";
 import type { Dictionary } from "@/i18n/dictionaries";
 import { matchesQuery, normalize } from "@/lib/search";
 import { parseSort, sortTracks, type Sort } from "@/lib/sortTracks";
@@ -101,6 +101,7 @@ type Props = {
 
 export default function Library({ tracks: serverTracks, folders, folderId }: Props) {
   const t = useT();
+  const r = useRuby();
   const locale = useLocale();
   // Lo que se va analizando se ve al momento, sin esperar a que el servidor vuelva a pintar la página
   const [analyzed, setAnalyzed] = useState<Map<string, Pick<LibraryTrack, "musicalKey" | "keyStrength" | "bpm">>>(
@@ -284,9 +285,9 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
   if (folderId !== null && !folder) {
     return (
       <p className="text-neutral-600">
-        {t.library.folderGone} ·{" "}
+        {r(t.library.folderGone)} ·{" "}
         <Link href="/library" transitionTypes={["nav-back"]} className="text-neutral-400 hover:text-white">
-          {t.library.backToLibrary}
+          {r(t.library.backToLibrary)}
         </Link>
       </p>
     );
@@ -297,7 +298,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
       {folder && (
         <div className="flex flex-col gap-3">
           <Link href="/library" transitionTypes={["nav-back"]} className="w-fit text-neutral-500 hover:text-white">
-            {t.library.back}
+            {r(t.library.back)}
           </Link>
           <div className="flex items-baseline justify-between gap-4">
             {/* Mismo name que la fila de la lista: el navegador anima el nombre de un sitio a otro ("morph").
@@ -318,12 +319,12 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
             </ViewTransition>
             {confirmingDelete ? (
               <span className="animate-pop flex items-baseline gap-3">
-                <span className="text-neutral-500">{t.library.confirmDeleteFolder}</span>
+                <span className="text-neutral-500">{r(t.library.confirmDeleteFolder)}</span>
                 <button onClick={removeFolder} className="text-red-400 hover:text-red-300">
-                  {t.common.yes}
+                  {r(t.common.yes)}
                 </button>
                 <button onClick={() => setConfirmingDelete(false)} className="text-neutral-400 hover:text-white">
-                  {t.common.no}
+                  {r(t.common.no)}
                 </button>
               </span>
             ) : (
@@ -333,10 +334,10 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                   transitionTypes={["nav-forward"]}
                   className="text-neutral-400 hover:text-white"
                 >
-                  {t.library.exportFolder}
+                  {r(t.library.exportFolder)}
                 </Link>
                 <button onClick={() => setConfirmingDelete(true)} className="text-neutral-600 hover:text-red-400">
-                  {t.library.deleteFolder}
+                  {r(t.library.deleteFolder)}
                 </button>
               </>
             )}
@@ -368,17 +369,17 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
       {showFolders && (
         <div className="flex flex-col gap-4">
           <div className="flex items-baseline justify-between">
-            <p className="text-neutral-500">{t.library.folders}</p>
+            <p className="text-neutral-500">{r(t.library.folders)}</p>
             <button
               onClick={() => setCreatingFolder(true)}
               disabled={creatingFolder}
               className="text-neutral-500 hover:text-white disabled:text-neutral-700"
             >
-              {t.library.newFolder}
+              {r(t.library.newFolder)}
             </button>
           </div>
           {folders.length === 0 && !creatingFolder ? (
-            <p className="text-neutral-600">{t.library.noFolders}</p>
+            <p className="text-neutral-600">{r(t.library.noFolders)}</p>
           ) : (
             <ul className="flex flex-col">
               {creatingFolder && <NewFolderRow onCreate={createFolder} onClosed={() => setCreatingFolder(false)} />}
@@ -400,7 +401,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                         </ViewTransition>
                       </span>
                       <span className="tabular-nums text-neutral-600">
-                        {t.common.songs(f.trackIds.length)} · {formatTotal(duration, t)}
+                        {r(t.common.songs(f.trackIds.length))} · {r(formatTotal(duration, t))}
                       </span>
                       <span className="text-neutral-700 group-hover:text-white">→</span>
                     </Link>
@@ -427,7 +428,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
               >
                 ›
               </span>
-              {t.library.looseSongs}
+              {r(t.library.looseSongs)}
               {/* Plegada: el número se ve en el título, porque la cabecera de la lista queda oculta */}
               <span
                 className={`tabular-nums text-neutral-600 transition-opacity duration-300 ${looseCollapsed ? "opacity-100" : "opacity-0"}`}
@@ -462,7 +463,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                       aria-label={t.library.selectAll}
                     />
                     <span>
-                      {t.common.songs(visible.length)} · {formatTotal(totalDuration, t)} ·{" "}
+                      {r(t.common.songs(visible.length))} · {r(formatTotal(totalDuration, t))} ·{" "}
                       {formatSize(totalSize)}
                     </span>
                   </label>
@@ -472,13 +473,13 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                         onClick={() => player.startQueue(visible, null, false)}
                         className="text-neutral-300 hover:text-white"
                       >
-                        {t.library.play}
+                        {r(t.library.play)}
                       </button>
                       <button
                         onClick={() => player.startQueue(visible, null, true)}
                         className="text-neutral-500 hover:text-white"
                       >
-                        {t.library.shuffle}
+                        {r(t.library.shuffle)}
                       </button>
                     </div>
                   }
@@ -504,7 +505,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
 
               {visible.length === 0 && (
                 <p className="text-neutral-600">
-                  {q ? t.library.noResults : t.library.emptyFolder}
+                  {r(q ? t.library.noResults : t.library.emptyFolder)}
                 </p>
               )}
             </div>
@@ -552,6 +553,7 @@ function TrackRow({
   onDelete,
 }: RowProps) {
   const t = useT();
+  const r = useRuby();
   // useTransition: marca la llamada al servidor como "en curso" sin bloquear la interfaz.
   const [pending, startTransition] = useTransition();
 
@@ -622,7 +624,7 @@ function TrackRow({
         />
         <button type="submit" hidden />
       </form>
-      {duplicate && <span className="text-xs text-neutral-500">{t.common.duplicate}</span>}
+      {duplicate && <span className="text-xs text-neutral-500">{r(t.common.duplicate)}</span>}
       <button
         onClick={remove}
         onBlur={() => setConfirming(false)}
@@ -634,7 +636,7 @@ function TrackRow({
         }
         title={confirming ? t.library.deleteHint : undefined}
       >
-        {confirming ? t.library.confirmDelete : t.library.delete}
+        {r(confirming ? t.library.confirmDelete : t.library.delete)}
       </button>
       {/* Volumen medido, peso del archivo y duración, en columnas de ancho fijo para que se alineen.
           Volumen y peso son datos técnicos: solo se ven al pasar el ratón (o con el foco en la fila). */}
@@ -659,13 +661,14 @@ function TrackRow({
 // Primera vez (biblioteca vacía): una sola frase que dice qué hacer
 export function EmptyLibrary() {
   const t = useT();
+  const r = useRuby();
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-neutral-300">{t.library.emptyTitle}</p>
+      <p className="text-neutral-300">{r(t.library.emptyTitle)}</p>
       <p className="text-neutral-600">
-        {t.library.emptyHint}{" "}
+        {r(t.library.emptyHint)}{" "}
         <Link href="/" transitionTypes={["nav-back"]} className="text-neutral-300 hover:text-white">
-          {t.library.emptyLink}
+          {r(t.library.emptyLink)}
         </Link>
       </p>
     </div>

@@ -4,12 +4,13 @@
 
 import { useQueueJobs } from "./useQueueJobs";
 import Link from "next/link";
-import { useT } from "@/i18n/I18nProvider";
+import { useRuby, useT } from "@/i18n/I18nProvider";
 import { translateError } from "@/i18n/dictionaries";
 
 export default function DownloadQueue() {
   const jobs = useQueueJobs(); // conexión SSE con el servidor (ver useQueueJobs.ts)
   const t = useT();
+  const r = useRuby();
 
   if (jobs.length === 0) return null;
 
@@ -19,14 +20,14 @@ export default function DownloadQueue() {
     <section className="flex flex-col gap-4">
       <div className="flex items-baseline justify-between text-neutral-500">
         <span>
-          {t.download.downloads}{" "}
+          {r(t.download.downloads)}{" "}
           <span className="tabular-nums">
             {finished}/{jobs.length}
           </span>
         </span>
         {finished > 0 && (
           <button onClick={() => fetch("/api/queue", { method: "DELETE" })} className="hover:text-neutral-300">
-            {t.download.clear}
+            {r(t.download.clear)}
           </button>
         )}
       </div>
@@ -44,7 +45,7 @@ export default function DownloadQueue() {
                 <span className="text-neutral-600"> · {job.artist}</span>
               </span>
               <span className={`shrink-0 tabular-nums ${job.status === "error" ? "text-red-400" : "text-neutral-500"}`}>
-                {job.status === "downloading" ? `${Math.round(job.progress)}%` : t.status[job.status]}
+                {r(job.status === "downloading" ? `${Math.round(job.progress)}%` : t.status[job.status])}
               </span>
               {/* Error: la frase completa debajo, con enlace a herramientas si hace falta actualizar o instalar */}
               {job.status === "error" && job.error && <ErrorDetail message={job.error} />}
@@ -67,19 +68,20 @@ export default function DownloadQueue() {
 // en su lugar va un enlace a la pantalla de herramientas.
 export function ErrorDetail({ message }: { message: string }) {
   const t = useT();
+  const r = useRuby();
   const text = translateError(t, message);
   const [before, after] = text.split("%tools%");
   return (
     <span className="basis-full text-xs text-red-400/80">
       {after === undefined ? (
-        text
+        r(text)
       ) : (
         <>
-          {before}
+          {r(before)}
           <Link href="/tools" className="underline decoration-red-400/40 underline-offset-2 hover:text-red-300">
-            {t.common.tools}
+            {r(t.common.tools)}
           </Link>
-          {after}
+          {r(after)}
         </>
       )}
     </span>

@@ -11,6 +11,7 @@ const es = {
     library: "biblioteca",
     export: "exportar",
     language: "Idioma",
+    furigana: "Furigana: lectura en hiragana sobre los kanji",
   },
 
   common: {

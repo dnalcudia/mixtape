@@ -3,7 +3,7 @@
 // Pulsar otra columna la elige; pulsar la que ya está elegida (o la flecha) invierte el sentido.
 
 import type { Sort, SortKey } from "@/lib/sortTracks";
-import { useT } from "@/i18n/I18nProvider";
+import { useRuby, useT } from "@/i18n/I18nProvider";
 
 type Props = {
   sort: Sort;
@@ -13,6 +13,7 @@ type Props = {
 
 export default function SortControl({ sort, inFolder, onChange }: Props) {
   const t = useT();
+  const r = useRuby();
   const options: [SortKey, string][] = [
     ["added", inFolder ? t.sort.folder : t.sort.added],
     ["title", t.sort.title],
@@ -24,7 +25,7 @@ export default function SortControl({ sort, inFolder, onChange }: Props) {
 
   return (
     <div className="flex items-baseline gap-3 text-neutral-600" role="group" aria-label={t.sort.label}>
-      <span>{t.sort.by}</span>
+      <span>{r(t.sort.by)}</span>
       {options.map(([key, label]) => (
         <button
           key={key}
@@ -32,7 +33,7 @@ export default function SortControl({ sort, inFolder, onChange }: Props) {
           className={`transition-colors ${key === sort.key ? "text-neutral-100" : "hover:text-neutral-300"}`}
           aria-pressed={key === sort.key}
         >
-          {label}
+          {r(label)}
         </button>
       ))}
       {/* La flecha gira media vuelta al invertir: ↑ = normal (A→Z, corta→larga), ↓ = al revés */}

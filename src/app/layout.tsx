@@ -5,7 +5,7 @@ import "./globals.css";
 import Nav from "@/components/Nav";
 import PlayerProvider from "@/components/PlayerProvider";
 import { I18nProvider } from "@/i18n/I18nProvider";
-import { getLocale } from "@/i18n/server";
+import { getFurigana, getLocale } from "@/i18n/server";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -40,9 +40,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 }
 
 async function LocalizedApp({ children }: { children: React.ReactNode }) {
-  const locale = await getLocale();
+  const [locale, furigana] = await Promise.all([getLocale(), getFurigana()]);
   return (
-    <I18nProvider locale={locale}>
+    <I18nProvider locale={locale} furigana={furigana}>
       {/* El reproductor envuelve toda la app: sigue sonando al cambiar de página (y de idioma) */}
       <PlayerProvider>
         <Nav />

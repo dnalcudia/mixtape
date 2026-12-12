@@ -81,6 +81,26 @@ input:not([type="checkbox"]):not([data-own-focus]):focus-visible {
   box-shadow: 0 1px 0 #525252;
 }
 
+/* Furigana (japonés, ver src/i18n/ruby.tsx): la lectura encima, pequeña y más tenue que el kanji.
+   inline-block + padding-top: el grupo de kanji reserva sitio arriba (la línea crece solo donde hay furigana).
+   La lectura va en position: absolute, centrada: puede sobresalir por los lados sin separar los kanji. */
+.furigana {
+  position: relative;
+  display: inline-block;
+  padding-top: 0.6em;
+}
+.furigana-reading {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.5em;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0.65;
+  pointer-events: none;
+}
+
 /* Control de volumen: una línea de 1 px (más gruesa al pasar el ratón) con la parte llena en gris claro y un
    punto pequeño. La parte llena es un degradado que corta en --fill (lo pone el componente). Cada navegador
    nombra distinto las piezas del control: -webkit- (Chrome, Safari) y -moz- (Firefox). */

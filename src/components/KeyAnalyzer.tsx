@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { AnalyzeResult } from "@/app/api/tracks/[id]/analyze/route";
-import { useT } from "@/i18n/I18nProvider";
+import { useRuby, useT } from "@/i18n/I18nProvider";
 import { translateError } from "@/i18n/dictionaries";
 
 const WORKERS = 3;
@@ -28,6 +28,7 @@ type State =
 
 export default function KeyAnalyzer({ pending, onResult, onFinish }: Props) {
   const t = useT();
+  const r = useRuby();
   const [state, setState] = useState<State>({ phase: "idle", failed: 0, error: null });
   const abortRef = useRef<AbortController | null>(null);
 
@@ -78,10 +79,10 @@ export default function KeyAnalyzer({ pending, onResult, onFinish }: Props) {
       <div className="flex flex-col gap-2 text-neutral-500">
         <div className="flex items-baseline gap-4">
           <span className="min-w-0 flex-1 truncate tabular-nums">
-            {t.keys.analyzing(state.done, state.total, state.title)}
+            {r(t.keys.analyzing(state.done, state.total, state.title))}
           </span>
           <button onClick={() => abortRef.current?.abort()} className="text-neutral-600 hover:text-neutral-300">
-            {t.keys.stop}
+            {r(t.keys.stop)}
           </button>
         </div>
         <span className="h-px bg-neutral-800">
@@ -99,14 +100,14 @@ export default function KeyAnalyzer({ pending, onResult, onFinish }: Props) {
   // Siempre a la vista: sin nada pendiente, el botón queda desactivado y la línea dice por qué
   return (
     <p className="text-neutral-600">
-      {pending.length > 0 ? t.keys.pending(pending.length) : t.keys.allDone}
-      {state.failed > 0 && t.keys.failed(state.failed)} ·{" "}
+      {r(pending.length > 0 ? t.keys.pending(pending.length) : t.keys.allDone)}
+      {state.failed > 0 && r(t.keys.failed(state.failed))} ·{" "}
       <button
         onClick={start}
         disabled={pending.length === 0}
         className="text-neutral-300 hover:text-white disabled:cursor-default disabled:text-neutral-700"
       >
-        {t.keys.analyze}
+        {r(t.keys.analyze)}
       </button>
     </p>
   );

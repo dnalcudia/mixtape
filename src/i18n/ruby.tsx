@@ -1,0 +1,30 @@
+// Pinta un texto de la interfaz con furigana: la lectura pequeña, centrada encima de cada grupo de kanji.
+//
+// HTML tiene <ruby> para esto, pero cuando la lectura es más ancha que los kanji (対象 → たいしょう) el
+// navegador separa los kanji para hacerle sitio: "対　象". Aquí la lectura es una capa encima
+// (position: absolute, ver .furigana en globals.css) que no ocupa ancho: sobresale por los lados y los kanji
+// no se mueven. Para lectores de pantalla va oculta (aria-hidden): leen los kanji, como cualquier texto japonés.
+// Sin hooks: sirve en componentes de servidor y de cliente.
+import type { ReactNode } from "react";
+import { toRubyParts } from "./furigana";
+import type { Locale } from "./locale";
+
+export type Rubify = (text: string) => ReactNode;
+
+// Con la furigana apagada (o en otro idioma), el texto tal cual
+export function rubify(locale: Locale, furigana: boolean): Rubify {
+  if (locale !== "ja" || !furigana) return (text) => text;
+  return (text) =>
+    toRubyParts(text).map((part, i) =>
+      typeof part === "string" ? (
+        part
+      ) : (
+        <span key={i} className="furigana">
+          {part.base}
+          <span className="furigana-reading" aria-hidden>
+            {part.reading}
+          </span>
+        </span>
+      ),
+    );
+}

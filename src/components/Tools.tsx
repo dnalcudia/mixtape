@@ -4,11 +4,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ToolAction, ToolId, ToolsReport } from "@/lib/tools";
-import { useT } from "@/i18n/I18nProvider";
+import { useRuby, useT } from "@/i18n/I18nProvider";
 import { translateError } from "@/i18n/dictionaries";
 
 export default function Tools() {
   const t = useT();
+  const r = useRuby();
   const [report, setReport] = useState<ToolsReport | null>(null);
   const [running, setRunning] = useState<ToolId | null>(null);
   const [log, setLog] = useState("");
@@ -61,13 +62,13 @@ export default function Tools() {
     }
   }
 
-  if (!report) return <p className="text-neutral-600">{t.tools.checking}</p>;
+  if (!report) return <p className="text-neutral-600">{r(t.tools.checking)}</p>;
 
   return (
     <div className="flex flex-col gap-10">
       <div className="flex flex-col gap-2">
-        <h1 className="text-base text-neutral-100">{t.tools.title}</h1>
-        <p className="text-neutral-500">{t.tools.intro}</p>
+        <h1 className="text-base text-neutral-100">{r(t.tools.title)}</h1>
+        <p className="text-neutral-500">{r(t.tools.intro)}</p>
       </div>
 
       <ul className="flex flex-col">
@@ -77,9 +78,9 @@ export default function Tools() {
           return (
             <li key={tool.id} className="flex items-baseline gap-4 border-t border-neutral-900 py-3">
               <span className="w-16 text-neutral-100">{tool.id}</span>
-              <span className="min-w-0 flex-1 truncate text-neutral-600">{t.tools.purpose[tool.id]}</span>
+              <span className="min-w-0 flex-1 truncate text-neutral-600">{r(t.tools.purpose[tool.id])}</span>
               <span className={`tabular-nums ${tool.installed ? "text-neutral-400" : "text-red-400"}`}>
-                {tool.installed ? tool.version : t.tools.notInstalled}
+                {tool.installed ? tool.version : r(t.tools.notInstalled)}
               </span>
               {canRun ? (
                 <button
@@ -87,14 +88,14 @@ export default function Tools() {
                   disabled={running !== null}
                   className="w-20 text-right text-neutral-300 hover:text-white disabled:text-neutral-700"
                 >
-                  {running === tool.id ? "…" : tool.installed ? t.tools.update : t.tools.install}
+                  {r(running === tool.id ? "…" : tool.installed ? t.tools.update : t.tools.install)}
                 </button>
               ) : (
                 <span
                   className="w-20 text-right text-neutral-700"
                   title={t.tools.manualHint}
                 >
-                  {t.tools.manual}
+                  {r(t.tools.manual)}
                 </span>
               )}
             </li>
@@ -104,11 +105,11 @@ export default function Tools() {
 
       {!report.brew && (
         <div className="flex flex-col gap-2 text-neutral-500">
-          <p>{t.tools.brewNeeded}</p>
+          <p>{r(t.tools.brewNeeded)}</p>
           <code className="block overflow-x-auto rounded-lg bg-neutral-900 px-3 py-2 text-xs text-neutral-300">
             /bin/bash -c &quot;$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)&quot;
           </code>
-          <p>{t.tools.comeBack}</p>
+          <p>{r(t.tools.comeBack)}</p>
         </div>
       )}
 

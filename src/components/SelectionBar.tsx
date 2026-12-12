@@ -3,7 +3,7 @@
 // Aparece abajo, centrada, subiendo con una animación; si el reproductor está abierto, se coloca encima.
 
 import { useEffect, useRef, useState } from "react";
-import { useT } from "@/i18n/I18nProvider";
+import { useRuby, useT } from "@/i18n/I18nProvider";
 
 type Folder = { id: number; name: string };
 
@@ -20,6 +20,7 @@ type Props = {
 
 export default function SelectionBar({ count, folders, inFolder, raised, onAdd, onCreate, onRemove, onClear }: Props) {
   const t = useT();
+  const r = useRuby();
   const [menuOpen, setMenuOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
@@ -64,7 +65,7 @@ export default function SelectionBar({ count, folders, inFolder, raised, onAdd, 
     >
       <div className="flex items-center gap-1 rounded-full border border-neutral-800 bg-neutral-950/85 p-1 pl-4 shadow-[0_12px_40px_-12px_rgba(0,0,0,0.9)] backdrop-blur-md">
         <span className="pr-2 tabular-nums text-neutral-100">
-          {count} <span className="text-neutral-500">{t.selection.chosen(count)}</span>
+          {count} <span className="text-neutral-500">{r(t.selection.chosen(count))}</span>
         </span>
 
         <span className="h-4 w-px bg-neutral-800" aria-hidden />
@@ -77,7 +78,7 @@ export default function SelectionBar({ count, folders, inFolder, raised, onAdd, 
             aria-expanded={menuOpen}
             aria-haspopup="menu"
           >
-            {t.selection.addTo}
+            {r(t.selection.addTo)}
           </button>
 
           {menuOpen && (
@@ -136,7 +137,7 @@ export default function SelectionBar({ count, folders, inFolder, raised, onAdd, 
                   onClick={() => setCreating(true)}
                   className="block w-full rounded-xl px-3 py-2 text-left text-neutral-500 hover:bg-neutral-900 hover:text-white"
                 >
-                  {t.selection.newFolder}
+                  {r(t.selection.newFolder)}
                 </button>
               )}
             </div>
@@ -148,7 +149,7 @@ export default function SelectionBar({ count, folders, inFolder, raised, onAdd, 
             onClick={onRemove}
             className="rounded-full px-3 py-1.5 text-neutral-400 transition-colors hover:bg-neutral-900 hover:text-white"
           >
-            {t.selection.removeHere}
+            {r(t.selection.removeHere)}
           </button>
         )}
 

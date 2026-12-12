@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { ErrorDetail } from "./DownloadQueue";
 import { useQueueJobs } from "./useQueueJobs";
-import { useT } from "@/i18n/I18nProvider";
+import { useRuby, useT } from "@/i18n/I18nProvider";
 import { translateError } from "@/i18n/dictionaries";
 import type { ApiError, Track, UrlInfo } from "@/lib/types";
 
@@ -59,6 +59,7 @@ function formatDuration(seconds: number | null): string {
 
 export default function UrlPreview() {
   const t = useT();
+  const r = useRuby();
   const [url, setUrl] = useState("");
   const [status, setStatus] = useState<Status>({ state: "idle" });
   // Las páginas ya cargadas se guardan por número: al volver a una no se pide de nuevo
@@ -251,7 +252,7 @@ export default function UrlPreview() {
           disabled={status.state === "loading"}
           className="text-neutral-400 hover:text-white disabled:text-neutral-600"
         >
-          {status.state === "loading" ? t.download.searching : t.download.view}
+          {r(status.state === "loading" ? t.download.searching : t.download.view)}
         </button>
       </form>
 
@@ -259,7 +260,7 @@ export default function UrlPreview() {
         <p className="flex justify-between gap-4 text-red-400">
           <ErrorDetail message={status.message} />
           <button onClick={clear} className="text-neutral-600 hover:text-neutral-300">
-            {t.download.remove}
+            {r(t.download.remove)}
           </button>
         </p>
       )}
@@ -273,18 +274,18 @@ export default function UrlPreview() {
         >
           <div className="flex items-baseline justify-between gap-4 text-neutral-500">
             <span className="truncate">
-              {status.kind === "playlist" ? status.title : isSearch ? t.download.query(status.title) : t.download.song}
+              {status.kind === "playlist" ? status.title : isSearch ? t.download.query(status.title) : r(t.download.song)}
             </span>
             {/* Minimalista: solo lo que se puede hacer ahora. Sin nada elegido, solo × */}
             <span className="flex shrink-0 items-baseline gap-5 tabular-nums">
               {sending ? (
-                <span>{t.download.sending}</span>
+                <span>{r(t.download.sending)}</span>
               ) : locked ? (
-                <span>{t.download.downloadingLeft(pending)}</span>
+                <span>{r(t.download.downloadingLeft(pending))}</span>
               ) : (
                 selected.length > 0 && (
                   <button onClick={handleDownload} className="text-neutral-100 transition-colors hover:text-white">
-                    {t.download.downloadButton(selected.length, formatDuration(totalDuration))}
+                    {r(t.download.downloadButton(selected.length, formatDuration(totalDuration)))}
                   </button>
                 )
               )}
@@ -299,18 +300,18 @@ export default function UrlPreview() {
             </span>
           </div>
 
-          {queueError && <p className="-mt-2 text-xs text-red-400">{translateError(t, queueError)}</p>}
-          {isPlaylist && <p className="-mt-2 text-xs text-neutral-600">{t.download.savedInFolder(status.title)}</p>}
+          {queueError && <p className="-mt-2 text-xs text-red-400">{r(translateError(t, queueError))}</p>}
+          {isPlaylist && <p className="-mt-2 text-xs text-neutral-600">{r(t.download.savedInFolder(status.title))}</p>}
 
           {/* De dónde salen los resultados de una búsqueda */}
           {isSearch && source === "youtube" && (
             <p className="-mt-2 text-xs text-neutral-600">
               {status.fallback === "not-found"
-                ? t.download.notOnMusic
+                ? r(t.download.notOnMusic)
                 : status.fallback === "unavailable"
-                  ? t.download.musicDown
+                  ? r(t.download.musicDown)
                   : ""}
-              {t.download.youtubeVideos}
+              {r(t.download.youtubeVideos)}
             </p>
           )}
 
@@ -324,7 +325,7 @@ export default function UrlPreview() {
                 disabled={locked}
                 onChange={(e) => selectAll(e.target.checked)}
               />
-              {isSearch ? t.download.allOnPage : t.common.all}
+              {r(isSearch ? t.download.allOnPage : t.common.all)}
             </label>
           )}
 
@@ -365,10 +366,10 @@ export default function UrlPreview() {
                       className={`text-xs tabular-nums ${job.status === "error" ? "text-red-400" : job.status === "done" || job.status === "skipped" ? "text-neutral-300" : "text-neutral-400"}`}
                       title={job.error && translateError(t, job.error).replace("%tools%", t.common.tools)}
                     >
-                      {job.status === "downloading" ? `${Math.round(job.progress)}%` : t.status[job.status]}
+                      {r(job.status === "downloading" ? `${Math.round(job.progress)}%` : t.status[job.status])}
                     </span>
                   ) : (
-                    row.duplicate && <span className="text-xs text-neutral-500">{t.common.duplicate}</span>
+                    row.duplicate && <span className="text-xs text-neutral-500">{r(t.common.duplicate)}</span>
                   )}
                   {/* Al buscar por nombre: abrir el vídeo en YouTube para escucharlo antes de decidir.
                     target="_blank" abre otra pestaña; rel="noopener noreferrer" impide que esa pestaña
@@ -414,7 +415,7 @@ export default function UrlPreview() {
                   >
                     ←
                   </button>
-                  <span>{loadingPage ? "…" : knownTotal ? t.download.pageOf(page, pageCount) : t.download.page(page)}</span>
+                  <span>{r(loadingPage ? "…" : knownTotal ? t.download.pageOf(page, pageCount) : t.download.page(page))}</span>
                   <button
                     onClick={() => goToPage(page + 1)}
                     disabled={(!hasMore && !pages[page + 1]) || loadingPage}
@@ -432,7 +433,7 @@ export default function UrlPreview() {
                   onClick={() => status.state === "ready" && load(status.title, true)}
                   className="text-neutral-600 transition-colors hover:text-neutral-300"
                 >
-                  {t.download.searchVideos}
+                  {r(t.download.searchVideos)}
                 </button>
               )}
             </div>

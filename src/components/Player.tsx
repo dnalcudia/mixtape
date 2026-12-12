@@ -3,7 +3,7 @@
 // su único estado propio es si el menú ⋯ está abierto.
 
 import { useEffect, useRef, useState } from "react";
-import { useT } from "@/i18n/I18nProvider";
+import { useRuby, useT } from "@/i18n/I18nProvider";
 
 type Props = {
   title: string;
@@ -73,6 +73,7 @@ export default function Player(props: Props) {
   const { title, artist, playing, time, duration, position, queueLength, shuffle, crossfade, crossfadeOptions } = props;
   const { onToggle, onNext, onPrevious, onShuffle, onCrossfade, onSeek, onClose, volume, onVolume, onMute } = props;
   const t = useT();
+  const r = useRuby();
   const progress = duration ? Math.min(time / duration, 1) : 0;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -137,7 +138,7 @@ export default function Player(props: Props) {
         {/* Posición en la cola: solo al pasar el ratón por el reproductor */}
         {queueLength > 1 && (
           <span className="max-w-0 overflow-hidden whitespace-nowrap tabular-nums text-neutral-600 opacity-0 transition-all duration-300 group-hover/player:max-w-24 group-hover/player:opacity-100 group-focus-within/player:max-w-24 group-focus-within/player:opacity-100">
-            {t.player.of(position, queueLength)}
+            {r(t.player.of(position, queueLength))}
           </span>
         )}
         <span className="tabular-nums text-neutral-500">
@@ -192,7 +193,7 @@ export default function Player(props: Props) {
               role="menu"
               className="animate-pop absolute right-0 bottom-full mb-3 w-44 rounded-xl border border-neutral-800 bg-neutral-950/95 p-1 shadow-[0_16px_48px_-12px_rgba(0,0,0,0.9)] backdrop-blur-md [transform-origin:bottom_right]"
             >
-              <p className="px-3 pt-1.5 pb-1 text-xs text-neutral-600">{t.player.crossfade}</p>
+              <p className="px-3 pt-1.5 pb-1 text-xs text-neutral-600">{r(t.player.crossfade)}</p>
               {crossfadeOptions.map((seconds) => (
                 <button
                   key={seconds}
@@ -204,7 +205,7 @@ export default function Player(props: Props) {
                   }}
                   className={`flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left hover:bg-neutral-900 ${seconds === crossfade ? "text-neutral-100" : "text-neutral-400"}`}
                 >
-                  {seconds ? `${seconds} s` : t.player.noCrossfade}
+                  {r(seconds ? `${seconds} s` : t.player.noCrossfade)}
                   {seconds === crossfade && <span aria-hidden>✓</span>}
                 </button>
               ))}

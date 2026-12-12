@@ -6,6 +6,8 @@ export const DEFAULT_LOCALE: Locale = "es";
 
 // Cookie donde se guarda el idioma elegido con el selector
 export const LOCALE_COOKIE = "mixtape-lang";
+// Cookie de la furigana en japonés ("1" = encendida; por defecto, apagada)
+export const FURIGANA_COOKIE = "mixtape-furigana";
 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value);

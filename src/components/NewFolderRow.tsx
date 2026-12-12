@@ -7,7 +7,7 @@
 // que entonces sí la quita.
 
 import { useRef, useState } from "react";
-import { useT } from "@/i18n/I18nProvider";
+import { useRuby, useT } from "@/i18n/I18nProvider";
 
 type Props = {
   onCreate: (name: string) => void;
@@ -16,6 +16,7 @@ type Props = {
 
 export default function NewFolderRow({ onCreate, onClosed }: Props) {
   const t = useT();
+  const r = useRuby();
   const [phase, setPhase] = useState<"open" | "closing">("open");
   const [name, setName] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -78,7 +79,7 @@ export default function NewFolderRow({ onCreate, onClosed }: Props) {
           className="text-neutral-600 transition-colors hover:text-neutral-300"
           title={t.newFolder.cancelHint}
         >
-          {t.common.cancel}
+          {r(t.common.cancel)}
         </button>
         <button
           type="submit"
@@ -87,7 +88,7 @@ export default function NewFolderRow({ onCreate, onClosed }: Props) {
           className="text-neutral-100 transition-colors hover:text-white disabled:cursor-default disabled:text-neutral-700"
           title={t.newFolder.createHint}
         >
-          {t.common.create}
+          {r(t.common.create)}
         </button>
       </form>
     </li>

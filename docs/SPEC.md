@@ -220,3 +220,15 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - No se traducen: títulos, artistas, carpetas, el nombre por defecto del mix ("mixtape"), las reglas de
      limpieza de títulos, ni los comentarios y la documentación (siguen en español).
    - Japonés: Geist no tiene kanji; se usa la fuente del sistema (Hiragino Sans) como respaldo.
+   - **Furigana** (lectura en hiragana encima de los kanji), solo en japonés:
+     - Interruptor "ふりがな" junto al selector, solo visible en japonés. Apagado por defecto; se guarda en la
+       cookie `mixtape-furigana`, como el idioma.
+     - Las lecturas no van en `ja.ts` sino en un glosario aparte (`src/i18n/furigana.ts`): cada grupo de kanji
+       de la interfaz con su lectura. Un test comprueba que ningún kanji de `ja.ts` se queda sin lectura y que el
+       glosario no guarda lecturas que ya no se usan. Si una frase nueva necesita otra lectura para los mismos
+       kanji, se reescribe la frase. Excepción: 分 tras un número (いっぷん / さんぷん / ふん) va sin lectura.
+     - Solo el texto visible de la interfaz, con `r()` (`useRuby()` en el cliente, `getRuby()` en el servidor).
+       No llevan furigana: títulos, artistas, carpetas, placeholders, `aria-label`/`title` ni las opciones de un
+       `<select>` (no admiten etiquetas dentro).
+     - La lectura va centrada encima de cada grupo de kanji y puede sobresalir por los lados; no se usa
+       `<ruby>` porque separa los kanji cuando la lectura es más ancha (対　象). Los lectores de pantalla la omiten.

@@ -7,6 +7,7 @@ const en: Dictionary = {
     library: "library",
     export: "export",
     language: "Language",
+    furigana: "Furigana: hiragana readings above the kanji",
   },
 
   common: {
