@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
 import { checkTools } from "@/lib/tools";
+import { getRuby, getT } from "@/i18n/server";
 import UrlPreview from "@/components/UrlPreview";
 import DownloadQueue from "@/components/DownloadQueue";
 import Slide from "@/components/Slide";
@@ -29,17 +30,17 @@ export default function Home() {
 async function ToolStatus() {
   // Le dice a Next: "esto depende de la petición, no lo guardes al compilar".
   await connection();
-  const { tools } = await checkTools();
+  const [{ tools }, t, r] = await Promise.all([checkTools(), getT(), getRuby()]);
   const missing = tools.filter((t) => !t.installed);
 
   // Si todo está instalado, basta un enlace discreto; si falta algo, se avisa en rojo
   return missing.length > 0 ? (
     <Link href="/tools" transitionTypes={["nav-forward"]} className="text-red-400 hover:text-red-300">
-      falta {missing.map((t) => t.id).join(" y ")}: instálalo desde herramientas →
+      {r(t.download.missingTools(missing.map((tool) => tool.id)))}
     </Link>
   ) : (
     <Link href="/tools" transitionTypes={["nav-forward"]} className="text-neutral-700 hover:text-neutral-300">
-      herramientas
+      {r(t.common.tools)}
     </Link>
   );
 }

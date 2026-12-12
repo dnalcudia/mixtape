@@ -1,18 +1,23 @@
-// Código de la rueda de Camelot ("8A") con su detalle al pasar el ratón: "la menor · 124 bpm · 86 % seguro".
+"use client";
+// Código de la rueda de Camelot ("8A") con su detalle al pasar el ratón: "la menor · 124 bpm · 86 % seguro",
+// en el idioma de la interfaz.
 //
 // Antes el detalle iba en el atributo title, pero el navegador tarda ~1 s en enseñarlo y a veces no sale.
 // Esta etiqueta es CSS puro: "group/key" nombra el grupo y "group-hover/key:" muestra la etiqueta
-// solo al pasar por el código (no por toda la fila). No necesita "use client": no tiene estado.
+// solo al pasar por el código (no por toda la fila).
 import { keyName } from "@/lib/camelot";
+import { useLocale, useT } from "@/i18n/I18nProvider";
 
 type Props = { code: string; bpm: number | null; strength: number | null };
 
 export default function KeyBadge({ code, bpm, strength }: Props) {
+  const t = useT();
+  const locale = useLocale();
   const unsure = strength !== null && strength < 0.5;
   const detail = [
-    keyName(code),
+    keyName(code, locale),
     bpm ? `${Math.round(bpm)} bpm` : null,
-    strength !== null ? `${Math.round(strength * 100)} % seguro` : null,
+    strength !== null ? t.keys.sure(Math.round(strength * 100)) : null,
   ]
     .filter(Boolean)
     .join(" · ");

@@ -15,12 +15,12 @@ export type AnalyzeResult = { key: string; strength: number; bpm: number };
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const track = YOUTUBE_ID.test(id) ? getTrack(id) : null;
-  if (!track) return Response.json({ error: "Esa canción ya no está." } satisfies ApiError, { status: 404 });
+  if (!track) return Response.json({ error: "trackGone" } satisfies ApiError, { status: 404 });
 
   // Solo se analizan archivos de data/audio (la ruta sale de la base de datos, nunca del navegador)
   const file = path.resolve(track.filePath);
   if (path.dirname(file) !== AUDIO_DIR) {
-    return Response.json({ error: "Archivo fuera de la biblioteca." } satisfies ApiError, { status: 400 });
+    return Response.json({ error: "outsideLibrary" } satisfies ApiError, { status: 400 });
   }
 
   try {

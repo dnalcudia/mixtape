@@ -13,7 +13,8 @@
 body {
   background: #0a0a0a;
   color: #e5e5e5;
-  font-family: var(--font-sans), system-ui, sans-serif;
+  /* Geist no tiene kanji ni kana: en japonés, el navegador pasa a la siguiente fuente de la lista */
+  font-family: var(--font-sans), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
 }
 
 /* Con las ondas de fondo, el texto lleva un halo del color del fondo: se lee aunque una onda pase por detrás.
@@ -78,6 +79,47 @@ input[type="checkbox"]:focus-visible {
 input:not([type="checkbox"]):not([data-own-focus]):focus-visible {
   outline: none;
   box-shadow: 0 1px 0 #525252;
+}
+
+/* Furigana (japonés, ver src/i18n/ruby.tsx): la lectura encima, pequeña y más tenue que el kanji.
+   La lectura va en position: absolute, centrada: puede sobresalir por los lados sin separar los kanji.
+   Apagada, está oculta y sin hueco. Al encenderla (data-furigana, ver I18nProvider), la línea se abre por arriba
+   (padding-top) y la lectura aparece desvaneciéndose mientras baja un poco hasta su sitio; al apagarla, al revés. */
+.furigana {
+  position: relative;
+  display: inline-block;
+  padding-top: 0;
+  transition: padding-top 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+.furigana-reading {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, 0.35em);
+  font-size: 0.5em;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  transition:
+    opacity 220ms ease,
+    transform 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+[data-furigana] .furigana {
+  padding-top: 0.6em;
+}
+[data-furigana] .furigana-reading {
+  opacity: 0.65;
+  transform: translate(-50%, 0);
+  /* Al encender: primero se abre el hueco y, un instante después, aparece la lectura */
+  transition-delay: 60ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .furigana,
+  .furigana-reading {
+    transition: none;
+  }
 }
 
 /* Control de volumen: una línea de 1 px (más gruesa al pasar el ratón) con la parte llena en gris claro y un

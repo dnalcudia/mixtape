@@ -1,0 +1,182 @@
+// Furigana (lecturas en hiragana sobre los kanji) para la interfaz en japonés.
+//
+// Las lecturas no van mezcladas en ja.ts: aquí hay un glosario con cada grupo de kanji seguidos que usa la
+// interfaz y su lectura, kanji a kanji separada por espacios para poder revisarla ("曲順": "きょく じゅん"). Así ja.ts sigue
+// siendo texto normal (para placeholders y etiquetas de accesibilidad, que no admiten furigana) y la
+// lectura se añade solo al pintar el texto visible.
+//
+// Un test (furigana.test.ts) comprueba que cada kanji de ja.ts tiene su lectura aquí. Por eso un mismo
+// grupo de kanji debe leerse igual en toda la interfaz: si una frase nueva necesita otra lectura, se
+// reescribe la frase (como se hizo con 空・外・少).
+
+export const FURIGANA: Record<string, string> = {
+  一度: "いち ど",
+  上: "うえ",
+  一時停止: "いち じ てい し",
+  並: "なら",
+  中: "ちゅう",
+  中止: "ちゅう し",
+  予期: "よ き",
+  仕様: "し よう",
+  他: "ほか",
+  以上: "い じょう",
+  以外: "い がい",
+  住: "す",
+  作: "つく",
+  作成: "さく せい",
+  使: "つか",
+  保存: "ほ ぞん",
+  停止: "てい し",
+  先: "さき",
+  先頭: "せん とう",
+  入: "い",
+  全体: "ぜん たい",
+  公開: "こう かい",
+  内: "ない",
+  再生: "さい せい",
+  再生位置: "さい せい い ち",
+  処理: "しょ り",
+  出: "だ",
+  切: "き",
+  利用: "り よう",
+  制限: "せい げん",
+  削除: "さく じょ",
+  前: "まえ",
+  動画: "どう が",
+  参照: "さん しょう",
+  反転: "はん てん",
+  取得済: "しゅ とく ず",
+  同: "おな",
+  同期: "どう き",
+  名: "めい",
+  名前: "な まえ",
+  国: "くに",
+  場合: "ば あい",
+  変: "か",
+  変換: "へん かん",
+  外: "がい",
+  外部: "がい ぶ",
+  失敗: "しっ ぱい",
+  完了: "かん りょう",
+  容量不足: "よう りょう ふ そく",
+  対応: "たい おう",
+  対象: "たい しょう",
+  少: "すこ",
+  年齢確認: "ねん れい かく にん",
+  形式: "けい しき",
+  待機中: "たい き ちゅう",
+  後: "ご",
+  従: "したが",
+  必要: "ひつ よう",
+  応答: "おう とう",
+  急: "きゅう",
+  戻: "もど",
+  所: "しょ",
+  所中: "しょ ちゅう",
+  手動: "しゅ どう",
+  手順: "て じゅん",
+  抜: "ぬ",
+  接続: "せつ ぞく",
+  揃: "そろ",
+  数分待: "すう ふん ま",
+  文字以上入力: "も じ い じょう にゅう りょく",
+  新: "あたら",
+  新規: "しん き",
+  時: "じ",
+  時間: "じ かん",
+  曲: "きょく",
+  曲以上選: "きょく い じょう えら",
+  曲失敗: "きょく しっ ぱい",
+  曲間: "きょく かん",
+  曲順: "きょく じゅん",
+  更新: "こう しん",
+  書: "か",
+  替: "か",
+  最後: "さい ご",
+  未: "み",
+  未解析: "み かい せき",
+  末尾: "まつ び",
+  検索: "けん さく",
+  検索中: "けん さく ちゅう",
+  次: "つぎ",
+  正: "ただ",
+  残: "のこ",
+  求: "もと",
+  消去: "しょう きょ",
+  消音: "しょう おん",
+  減: "へ",
+  済: "ず",
+  漢字: "かん じ",
+  測定: "そく てい",
+  測定中: "そく てい ちゅう",
+  片付: "かた づ",
+  現在: "げん ざい",
+  確度: "かく ど",
+  確認: "かく にん",
+  確認中: "かく にん ちゅう",
+  空: "あ",
+  約: "やく",
+  結果: "けっ か",
+  行: "おこな",
+  表示: "ひょう じ",
+  見: "み",
+  解析: "かい せき",
+  読: "よ",
+  解析中: "かい せき ちゅう",
+  解析機能: "かい せき き のう",
+  解析済: "かい せき ず",
+  解析結果: "かい せき けっ か",
+  解除: "かい じょ",
+  言葉: "こと ば",
+  言語: "げん ご",
+  許可: "きょ か",
+  調和: "ちょう わ",
+  貼: "は",
+  起: "お",
+  車: "くるま",
+  追加先: "つい か さき",
+  追加順: "つい か じゅん",
+  送信中: "そう しん ちゅう",
+  逆順: "ぎゃく じゅん",
+  通常: "つう じょう",
+  進: "すす",
+  進行中: "しん こう ちゅう",
+  選: "えら",
+  選択: "せん たく",
+  選択中: "せん たく ちゅう",
+  重複: "ちょう ふく",
+  長: "なが",
+  閉: "と",
+  開: "ひら",
+  開始: "かい し",
+  限定: "げん てい",
+  隣: "となり",
+  非公開: "ひ こう かい",
+  音声: "おん せい",
+  音量: "おん りょう",
+  順: "じゅん",
+  順序: "じゅん じょ",
+  飛: "と",
+};
+
+// Sin furigana a propósito: 分 tras un número cambia de lectura (1分 いっぷん, 3分 さんぷん, 22分 にじゅうにふん)
+export const WITHOUT_FURIGANA = new Set(["分"]);
+
+export type RubyPart = string | { base: string; reading: string };
+
+// "書き出し先" → [{書/か}, "き", {出/だ}, "し", {先/さき}]; "曲順" → [{曲順/きょくじゅん}].
+// Cada grupo de kanji lleva su lectura entera, centrada encima (ver ruby.tsx).
+export function toRubyParts(text: string): RubyPart[] {
+  const parts: RubyPart[] = [];
+  let last = 0;
+  for (const match of text.matchAll(/\p{Script=Han}+/gu)) {
+    const run = match[0];
+    const reading = FURIGANA[run];
+    if (!reading) continue; // sin lectura conocida (títulos, nombres…): se deja tal cual
+    if (match.index > last) parts.push(text.slice(last, match.index));
+    parts.push({ base: run, reading: reading.replaceAll(" ", "") });
+    last = match.index + run.length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}

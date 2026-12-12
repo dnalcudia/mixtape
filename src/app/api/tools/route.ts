@@ -19,13 +19,13 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const toolId = TOOL_IDS.find((t) => t === body?.tool);
   const action = ACTIONS.find((a) => a === body?.action);
-  if (!toolId || !action) return Response.json({ error: "Petición no válida." }, { status: 400 });
-  if (lock.mixtapeToolBusy) return Response.json({ error: "Ya hay una instalación en marcha." }, { status: 409 });
+  if (!toolId || !action) return Response.json({ error: "invalidRequest" }, { status: 400 });
+  if (lock.mixtapeToolBusy) return Response.json({ error: "installBusy" }, { status: 409 });
 
   const report = await checkTools();
   const tool = report.tools.find((t) => t.id === toolId)!;
   const command = commandFor(tool, action, report.brew);
-  if (!command) return Response.json({ error: "Esto hay que hacerlo a mano (mira el README)." }, { status: 422 });
+  if (!command) return Response.json({ error: "manualInstall" }, { status: 422 });
 
   lock.mixtapeToolBusy = true;
   const [file, args] = command;
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
       // Si cierras la pestaña, el comando sigue hasta el final: cortar a medias una instalación la rompería
       child.on("close", (code) => {
         lock.mixtapeToolBusy = false;
-        controller.enqueue(encoder.encode(code === 0 ? "\n✓ listo\n" : `\n✗ terminó con error (${code})\n`));
+        controller.enqueue(encoder.encode(code === 0 ? "\n✓\n" : `\n✗ (${code})\n`));
         controller.close();
       });
     },

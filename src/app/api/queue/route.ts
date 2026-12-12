@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   const tracks = Array.isArray(body?.tracks) ? body.tracks.map(parseTrack) : [];
 
   if (tracks.length === 0 || tracks.includes(null)) {
-    return Response.json({ error: "Lista de canciones no válida." } satisfies ApiError, {
+    return Response.json({ error: "invalidTracks" } satisfies ApiError, {
       status: 400,
     });
   }

@@ -3,10 +3,12 @@
 // En la mitad de arriba de la página apunta hacia abajo (↓ al final); en la de abajo, hacia arriba (↑ al principio).
 
 import { useEffect, useState } from "react";
+import { useT } from "@/i18n/I18nProvider";
 
 type Direction = "up" | "down" | null; // null = página corta, no se muestra
 
 export default function ScrollButton({ raised }: { raised: boolean }) {
+  const t = useT();
   const [direction, setDirection] = useState<Direction>(null);
 
   useEffect(() => {
@@ -37,7 +39,7 @@ export default function ScrollButton({ raised }: { raised: boolean }) {
         window.scrollTo({ top: direction === "up" ? 0 : document.documentElement.scrollHeight, behavior: "smooth" })
       }
       className={`fixed right-6 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-neutral-800 bg-[#0a0a0a] text-neutral-500 transition-[bottom] hover:border-neutral-600 hover:text-neutral-200 ${raised ? "bottom-24" : "bottom-6"}`}
-      aria-label={direction === "up" ? "Ir al principio" : "Ir al final"}
+      aria-label={direction === "up" ? t.player.toTop : t.player.toBottom}
       style={{ viewTransitionName: "scroll-button" }} // capa propia en las transiciones (ver globals.css)
     >
       {direction === "up" ? "↑" : "↓"}

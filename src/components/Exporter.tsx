@@ -9,6 +9,8 @@ import type { Destination, ExportEvent } from "@/lib/exporter"; // solo tipos: n
 import { matchesQuery } from "@/lib/search";
 import { compatibleTransitions, harmonicOrder, wheelOrder } from "@/lib/camelot";
 import KeyBadge from "./KeyBadge";
+import { useRuby, useT } from "@/i18n/I18nProvider";
+import { translateError } from "@/i18n/dictionaries";
 import { revealFolder } from "@/app/export/actions";
 import { EmptyLibrary } from "./Library";
 
@@ -28,21 +30,13 @@ type ExportTrack = {
 // - "wheel": recorre la rueda de Camelot hora a hora (la tonalidad va cambiando poco a poco)
 type Order = "list" | "harmonic" | "wheel";
 
-const ORDER_HINTS: Record<Exclude<Order, "list">, string> = {
-  harmonic: "los menos saltos posibles: junta las de tonalidad igual o vecina",
-  wheel: "recorre la rueda hora a hora: la tonalidad cambia poco a poco, sin saltos bruscos",
-};
-
 type Progress =
   | { state: "idle" }
   | { state: "running"; done: number; total: number; title: string; folder?: string }
   | { state: "done"; total: number; folder: string }
   | { state: "error"; message: string };
 
-const FORMATS: { value: ExportFormat; label: string; hint: string }[] = [
-  { value: "mp3", label: "mp3", hint: "usb · coche" },
-  { value: "m4a", label: "m4a", hint: "ipod" },
-];
+const FORMATS: ExportFormat[] = ["mp3", "m4a"]; // su pista ("usb · coche", "ipod") la pone cada idioma
 
 function formatDuration(seconds: number | null): string {
   if (seconds == null) return "–";
@@ -63,6 +57,8 @@ type Props = {
 };
 
 export default function Exporter({ tracks, folders, initialFolderId, destinations }: Props) {
+  const t = useT();
+  const r = useRuby();
   const router = useRouter();
   const byId = new Map(tracks.map((t) => [t.id, t]));
   // "Desde": toda la biblioteca (null) o una carpeta, con sus canciones en el orden de la carpeta
@@ -141,7 +137,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
     });
 
     if (!response.ok || !response.body) {
-      const data = await response.json().catch(() => ({ error: "Error inesperado." }));
+      const data = await response.json().catch(() => ({ error: t.common.unexpected }));
       setProgress({ state: "error", message: data.error });
       return;
     }
@@ -183,13 +179,13 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
               setName(e.target.value);
               setNameEdited(e.target.value.trim() !== "");
             }}
-            placeholder="nombre del mix"
+            placeholder={t.export.mixName}
             data-own-focus
             className="min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-neutral-600"
-            aria-label="Nombre del mix"
+            aria-label={t.export.mixNameLabel}
           />
           {running ? (
-            <span className="shrink-0 text-neutral-500">exportando…</span>
+            <span className="shrink-0 text-neutral-500">{r(t.export.exporting)}</span>
           ) : (
             chosen.length > 0 && (
               <button
@@ -197,7 +193,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
                 disabled={tooBig}
                 className="shrink-0 tabular-nums text-neutral-100 transition-colors hover:text-white disabled:text-neutral-600"
               >
-                exportar {chosen.length} · ~{formatSize(estimated)} →
+                {r(t.export.exportButton(chosen.length, formatSize(estimated)))}
               </button>
             )
           )}
@@ -206,7 +202,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
         {/* Solo si hace falta: no cabe, progreso, listo o error */}
         {tooBig && (
           <span className="text-xs text-red-400">
-            no cabe: ~{formatSize(estimated)} y en el destino quedan {formatSize(destination.free)}
+            {r(t.export.tooBig(formatSize(estimated), formatSize(destination.free)))}
           </span>
         )}
 
@@ -227,66 +223,66 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
         {progress.state === "done" && (
           <div className="flex flex-col gap-2 text-neutral-500">
             <span>
-              listo · {progress.total} {progress.total === 1 ? "canción" : "canciones"} en{" "}
+              {r(t.export.done(progress.total))}{" "}
               <span className="text-neutral-300">{progress.folder}</span>
             </span>
             {format === "m4a" && (
               <span className="text-neutral-600">
-                para el ipod: arrastra la carpeta a la app música y sincroniza desde finder
+                {r(t.export.ipodHint)}
               </span>
             )}
             <button onClick={() => revealFolder(progress.folder)} className="w-fit hover:text-neutral-300">
-              abrir en finder →
+              {r(t.export.reveal)}
             </button>
           </div>
         )}
 
-        {progress.state === "error" && <span className="text-red-400">{progress.message}</span>}
+        {progress.state === "error" && <span className="text-red-400">{r(translateError(t, progress.message))}</span>}
       </div>
 
       {/* Opciones */}
       <div className="flex flex-col gap-3 text-neutral-500">
         {folders.length > 0 && (
           <div className="flex items-baseline gap-6">
-            <span className="w-20 text-neutral-600">desde</span>
+            <span className="w-20 text-neutral-600">{r(t.export.from)}</span>
             <select
               value={sourceId ?? ""}
               onChange={(e) => changeSource(e.target.value ? Number(e.target.value) : null)}
               className="bg-transparent text-neutral-100 outline-none"
-              aria-label="Exportar desde"
+              aria-label={t.export.fromLabel}
             >
               <option value="" className="bg-neutral-900">
-                toda la biblioteca
+                {t.export.wholeLibrary}
               </option>
               {folders.map((f) => (
                 <option key={f.id} value={f.id} className="bg-neutral-900">
-                  carpeta «{f.name}»
+                  {t.export.folderOption(f.name)}
                 </option>
               ))}
             </select>
           </div>
         )}
         <div className="flex items-baseline gap-6">
-          <span className="w-20 text-neutral-600">formato</span>
+          <span className="w-20 text-neutral-600">{r(t.export.format)}</span>
           {FORMATS.map((f) => (
             <button
-              key={f.value}
-              onClick={() => setFormat(f.value)}
-              className={format === f.value ? "text-neutral-100" : "hover:text-neutral-300"}
+              key={f}
+              onClick={() => setFormat(f)}
+              className={format === f ? "text-neutral-100" : "hover:text-neutral-300"}
             >
-              {f.label} <span className="text-neutral-600">· {f.hint}</span>
+              {f} <span className="text-neutral-600">· {r(t.export.formatHints[f])}</span>
             </button>
           ))}
         </div>
 
         <div className="flex flex-col gap-1">
           <div className="flex items-baseline gap-6">
-            <span className="w-20 text-neutral-600">orden</span>
+            <span className="w-20 text-neutral-600">{r(t.export.order)}</span>
             {(
               [
-                ["list", sourceId === null ? "biblioteca" : "carpeta"],
-                ["harmonic", "armónico"],
-                ["wheel", "por la rueda"],
+                ["list", sourceId === null ? t.export.orderLibrary : t.export.orderFolder],
+                ["harmonic", t.export.orderHarmonic],
+                ["wheel", t.export.orderWheel],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -294,7 +290,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
                 onClick={() => setOrder(value)}
                 className={order === value ? "text-neutral-100" : "hover:text-neutral-300"}
               >
-                {label}
+                {r(label)}
               </button>
             ))}
           </div>
@@ -302,17 +298,17 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
               "En armonía" = de una canción a la siguiente la tonalidad es la misma o vecina en la rueda */}
           {order !== "list" && (
             <span className="flex flex-col pl-[6.5rem] text-xs text-neutral-600">
-              <span>{ORDER_HINTS[order]}</span>
+              <span>{r(order === "harmonic" ? t.export.harmonicHint : t.export.wheelHint)}</span>
               {transitions.total > 0 && (
                 <span>
-                  {transitions.compatible} de {transitions.total} cambios de canción suenan en armonía
+                  {r(t.export.inHarmony(transitions.compatible, transitions.total))}
                 </span>
               )}
               {unanalyzed > 0 && (
                 <span>
-                  {unanalyzed} sin analizar van al final ·{" "}
+                  {r(t.export.unanalyzed(unanalyzed))}
                   <Link href="/library" className="text-neutral-400 hover:text-white">
-                    analizar en la biblioteca →
+                    {r(t.export.analyzeInLibrary)}
                   </Link>
                 </span>
               )}
@@ -321,30 +317,30 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
         </div>
 
         <div className="flex items-baseline gap-6">
-          <span className="w-20 text-neutral-600">destino</span>
+          <span className="w-20 text-neutral-600">{r(t.export.destination)}</span>
           <select
             value={destination.id}
             onChange={(e) => setDestinationId(e.target.value)}
             className="bg-transparent text-neutral-100 outline-none"
-            aria-label="Destino"
+            aria-label={t.export.destinationLabel}
           >
             {destinations.map((d) => (
               <option key={d.id} value={d.id} className="bg-neutral-900">
-                {d.label} — {formatSize(d.free)} libres
+                {d.id === "local" ? t.export.localFolder : d.label} — {t.export.free(formatSize(d.free))}
               </option>
             ))}
           </select>
           {/* Vuelve a pedir la página al servidor: detecta un USB recién conectado */}
           <button onClick={() => router.refresh()} className="text-neutral-600 hover:text-neutral-300">
-            actualizar
+            {r(t.export.refresh)}
           </button>
         </div>
 
         <label className="flex w-fit cursor-pointer items-baseline gap-6">
-          <span className="w-20 text-neutral-600">volumen</span>
+          <span className="w-20 text-neutral-600">{r(t.export.volume)}</span>
           <span className="flex items-center gap-3">
             <input type="checkbox" checked={normalizeVolume} onChange={(e) => setNormalizeVolume(e.target.checked)} />
-            <span className={normalizeVolume ? "text-neutral-100" : ""}>igualar a −14 LUFS</span>
+            <span className={normalizeVolume ? "text-neutral-100" : ""}>{r(t.export.normalize)}</span>
           </span>
         </label>
       </div>
@@ -358,15 +354,15 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
               checked={source.length > 0 && chosen.length === source.length}
               onChange={(e) => setSelected(new Set(e.target.checked ? source.map((t) => t.id) : []))}
             />
-            todas
+            {r(t.common.all)}
           </label>
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="buscar"
+            placeholder={t.export.search}
             className="w-40 bg-transparent text-right outline-none placeholder:text-neutral-600"
-            aria-label="Buscar canciones"
+            aria-label={t.export.searchLabel}
           />
         </div>
 

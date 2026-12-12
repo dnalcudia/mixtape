@@ -202,3 +202,37 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
        (una sube, la siguiente baja) para que el tempo también enlace.
    - El orden armónico se calcula en el navegador: varios recorridos "voraces" (de cada canción, siempre a la más
      compatible que quede) y se queda el mejor, luego se pule con 2-opt (dar la vuelta a tramos si mejora).
+15. **Idiomas**: la interfaz en **español, inglés y japonés**.
+   - Al abrir sin haber elegido: el idioma del navegador (`Accept-Language`, con sus pesos `q`) si es inglés o
+     japonés; si no, español. Implementación: `pickLocale` en `src/i18n/locale.ts`, con tests.
+   - Selector "es · en · ja" en la navegación, junto a "mixtape". La elección se guarda en la cookie
+     `mixtape-lang` (1 año) con una Server Action; el servidor la lee al pintar, así que no hay parpadeo.
+   - Sin rutas por idioma (`/en/...`): es una app local, sin buscadores ni enlaces compartidos.
+   - Diccionarios en TypeScript: `src/i18n/es.ts`, `en.ts`, `ja.ts`. El español define el tipo; si a otro idioma
+     le falta o le sobra una frase, TypeScript no compila. Las frases con números son funciones (plurales).
+     **Toda frase nueva de la interfaz va en los tres diccionarios.**
+   - Servidor: `getT()` (`src/i18n/server.ts`). Cliente: `useT()` (`src/i18n/I18nProvider.tsx`).
+   - Errores del servidor (cola de descargas y respuestas de la API): se mandan como **código** ("geoBlocked"…)
+     y el navegador los traduce (`translateError`). Así la cola, que sigue viva aunque se cambie de idioma, no
+     necesita saberlo. Lo que no es un código conocido (la salida técnica de ffmpeg) se muestra tal cual.
+     "%tools%" en una frase se convierte en un enlace a herramientas.
+   - Tonalidades en cada idioma: "la menor" / "A minor" / "イ短調"; el orden alfabético usa el del idioma.
+   - No se traducen: títulos, artistas, carpetas, el nombre por defecto del mix ("mixtape"), las reglas de
+     limpieza de títulos, ni los comentarios y la documentación (siguen en español).
+   - Japonés: Geist no tiene kanji; se usa la fuente del sistema (Hiragino Sans) como respaldo.
+   - **Furigana** (lectura en hiragana encima de los kanji), solo en japonés:
+     - Interruptor "ふりがな" junto al selector, solo visible en japonés. Apagado por defecto; se guarda en la
+       cookie `mixtape-furigana`, como el idioma.
+     - Encender y apagar es inmediato y animado: en japonés las lecturas van siempre en la página, ocultas, y el
+       interruptor solo cambia `data-furigana` en el navegador (sin volver al servidor). Con CSS la línea se abre
+       por arriba y la lectura aparece desvaneciéndose mientras baja a su sitio (~0,25 s); al apagar, al revés.
+       Sin animación si el sistema pide reducir el movimiento.
+     - Las lecturas no van en `ja.ts` sino en un glosario aparte (`src/i18n/furigana.ts`): cada grupo de kanji
+       de la interfaz con su lectura. Un test comprueba que ningún kanji de `ja.ts` se queda sin lectura y que el
+       glosario no guarda lecturas que ya no se usan. Si una frase nueva necesita otra lectura para los mismos
+       kanji, se reescribe la frase. Excepción: 分 tras un número (いっぷん / さんぷん / ふん) va sin lectura.
+     - Solo el texto visible de la interfaz, con `r()` (`useRuby()` en el cliente, `getRuby()` en el servidor).
+       No llevan furigana: títulos, artistas, carpetas, placeholders, `aria-label`/`title` ni las opciones de un
+       `<select>` (no admiten etiquetas dentro).
+     - La lectura va centrada encima de cada grupo de kanji y puede sobresalir por los lados; no se usa
+       `<ruby>` porque separa los kanji cuando la lectura es más ancha (対　象). Los lectores de pantalla la omiten.

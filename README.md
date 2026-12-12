@@ -21,6 +21,8 @@ y SQLite como proyecto para aprender.
   - **iPod**: M4A (AAC) en una carpeta para sincronizar con Finder / Música.
   - Volumen igualado a −14 LUFS para que no haya saltos entre canciones.
 - **Herramientas**: comprueba e instala o actualiza yt-dlp y ffmpeg desde la propia app.
+- **Idiomas**: la interfaz está en español, inglés y japonés. Sale en el idioma de tu navegador y se cambia
+  arriba ("es · en · ja").
 
 ## Capturas
 

@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   const source = params.get("fuente") === "youtube" ? "youtube" : undefined;
 
   if (!q) {
-    return Response.json({ error: "Falta el parámetro q." } satisfies ApiError, { status: 400 });
+    return Response.json({ error: "missingQuery" } satisfies ApiError, { status: 400 });
   }
 
   try {
@@ -24,6 +24,6 @@ export async function GET(request: Request) {
       return Response.json({ error: err.message } satisfies ApiError, { status: 422 });
     }
     console.error(err);
-    return Response.json({ error: "Error inesperado en el servidor." } satisfies ApiError, { status: 500 });
+    return Response.json({ error: "serverError" } satisfies ApiError, { status: 500 });
   }
 }

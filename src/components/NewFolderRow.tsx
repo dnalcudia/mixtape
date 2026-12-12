@@ -7,6 +7,7 @@
 // que entonces sí la quita.
 
 import { useRef, useState } from "react";
+import { useRuby, useT } from "@/i18n/I18nProvider";
 
 type Props = {
   onCreate: (name: string) => void;
@@ -14,6 +15,8 @@ type Props = {
 };
 
 export default function NewFolderRow({ onCreate, onClosed }: Props) {
+  const t = useT();
+  const r = useRuby();
   const [phase, setPhase] = useState<"open" | "closing">("open");
   const [name, setName] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,12 +62,12 @@ export default function NewFolderRow({ onCreate, onClosed }: Props) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={100}
-          placeholder="nombre de la carpeta"
+          placeholder={t.selection.folderName}
           onKeyDown={(e) => e.key === "Escape" && close()}
           // Clic fuera: con nombre se crea, vacío se cancela
           onBlur={create}
           className="animate-fade-right min-w-0 flex-1 bg-transparent text-neutral-100 outline-none placeholder:text-neutral-600"
-          aria-label="Nombre de la carpeta nueva"
+          aria-label={t.selection.newFolderLabel}
         />
 
         {/* onMouseDown + preventDefault: pulsar los botones no le quita el foco al campo
@@ -74,18 +77,18 @@ export default function NewFolderRow({ onCreate, onClosed }: Props) {
           onMouseDown={(e) => e.preventDefault()}
           onClick={close}
           className="text-neutral-600 transition-colors hover:text-neutral-300"
-          title="Cancelar (Esc)"
+          title={t.newFolder.cancelHint}
         >
-          cancelar
+          {r(t.common.cancel)}
         </button>
         <button
           type="submit"
           onMouseDown={(e) => e.preventDefault()}
           disabled={!clean}
           className="text-neutral-100 transition-colors hover:text-white disabled:cursor-default disabled:text-neutral-700"
-          title="Crear (Enter)"
+          title={t.newFolder.createHint}
         >
-          crear
+          {r(t.common.create)}
         </button>
       </form>
     </li>
