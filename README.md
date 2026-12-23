@@ -13,18 +13,42 @@ y SQLite como proyecto para aprender.
 
 ## Qué hace
 
-- **Descargar**: pega el enlace de una canción o playlist, o busca por texto. Revisa y edita título y artista antes de bajar.
-- **Biblioteca**: escucha las canciones (con aleatorio, fundido entre canciones y ondas que siguen la música),
-  ordénalas, búscalas y organízalas en carpetas. Una playlist descargada se convierte en carpeta.
-- **Exportar**:
+- **Buscar y descargar**
+  - Escribe una canción o un artista, o pega el enlace de una canción o playlist. Busca primero en YouTube Music (el audio
+    del disco) y perdona erratas.
+  - **Escucha 30 segundos** antes de decidir, y descarga con un clic en la carpeta que elijas.
+  - Avisa de las que ya tienes. Mientras unas se descargan puedes añadir otras, cancelar o reintentar, y la cola se ve en
+    toda la app.
+  - Cada canción llega con título limpio, portada, volumen medido y, si instalas el análisis, tonalidad y BPM.
+- **Biblioteca**: busca, ordena y organiza en carpetas; dentro de una carpeta, arrastra las canciones para ponerlas en tu
+  orden. Una playlist descargada se convierte en carpeta.
+- **Reproductor**
+  - Aleatorio, volumen igualado y fundido entre canciones. La cola sigue los cambios de la carpeta que suena.
+  - Ondas de fondo que siguen el ritmo, con el color de la portada.
+  - Pantalla **sonando**: la portada en grande y, si no tocas nada, un modo reposo solo con ella y las ondas.
+- **Exportar**
   - **USB**: MP3, nombres de archivo compatibles con FAT32, en el orden de tu biblioteca y con lista `.m3u8`.
   - **iPod**: M4A (AAC) en una carpeta para sincronizar con Finder / Música.
-  - Volumen igualado a −14 LUFS para que no haya saltos entre canciones.
+  - Con la portada dentro de cada archivo y el volumen igualado a −14 LUFS, para que no haya saltos entre canciones.
+  - Orden armónico opcional: por tonalidad, para que cada canción encaje con la siguiente.
 - **Herramientas**: comprueba e instala o actualiza yt-dlp y ffmpeg desde la propia app.
 - **Idiomas**: la interfaz está en español, inglés y japonés. Sale en el idioma de tu navegador y se cambia
   arriba ("es · en · ja").
 
+### Teclado
+
+| Tecla | Qué hace |
+|---|---|
+| `/` | ir al buscador |
+| `espacio` | pausa / sigue |
+| `←` `→` | 5 segundos atrás o adelante |
+| `Mayús` + `←` `→` | canción anterior o siguiente |
+| `Mayús` + `↑` `↓` | volumen |
+| `↑` `↓` en los resultados | moverse; `espacio` escucha y `Enter` descarga |
+
 ## Capturas
+
+*Son de una versión anterior: el diseño ha cambiado (portadas, color y la pantalla «sonando»).*
 
 | Descargar | Biblioteca |
 |---|---|
@@ -41,7 +65,7 @@ y SQLite como proyecto para aprender.
 | [Homebrew](https://brew.sh) | instalar y actualizar lo de abajo | ver brew.sh (una vez, desde la Terminal) |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | descargar el audio | `brew install yt-dlp`, o desde la app |
 | [ffmpeg](https://ffmpeg.org) | convertir y medir el volumen | `brew install ffmpeg`, o desde la app |
-| Python 3 + [Essentia](https://essentia.upf.edu) (opcional) | detectar la tonalidad para el orden armónico | `npm run setup:analysis` |
+| Python 3 + [Essentia](https://essentia.upf.edu) (opcional) | detectar tonalidad y BPM, para el orden armónico | `npm run setup:analysis` |
 
 ## Instalación
 
@@ -53,7 +77,7 @@ npm install
 
 Si te faltan yt-dlp o ffmpeg, puedes instalarlos ahora (`brew install yt-dlp ffmpeg`) o después desde la app.
 
-Opcional, para ordenar los mixes por tonalidad (rueda de Camelot): `npm run setup:analysis`. Crea un entorno
+Opcional, para detectar tonalidad y BPM y ordenar los mixes por tonalidad (rueda de Camelot): `npm run setup:analysis`. Crea un entorno
 de Python dentro del proyecto (`.venv`) con [Essentia](https://essentia.upf.edu), una librería abierta de
 análisis de audio (licencia AGPL; la app solo la ejecuta, no la incluye).
 
@@ -96,11 +120,18 @@ Todo se guarda dentro del proyecto, en `data/`, que **no se sube a Git**:
 ```
 data/
   audio/       el audio original de cada canción (<id>.opus / <id>.m4a)
+  covers/      las portadas
   exports/     lo exportado a "carpeta local"
   mixtape.db   la biblioteca (SQLite): títulos, artistas, carpetas
 ```
 
 Para empezar de cero, para la app y borra `data/`. Para hacer una copia de seguridad, copia esa carpeta.
+
+La app no tiene servidor propio ni recoge nada, pero para funcionar habla con otros servicios:
+
+- **YouTube y YouTube Music**: lo que buscas y descargas, y el título y artista de cada canción para encontrar su portada.
+- **Google**: las portadas de los resultados de búsqueda.
+- **Apple**: el título y el artista de una canción cuando pulsas para escuchar su avance de 30 segundos. Solo entonces.
 
 ## Seguridad
 
@@ -111,7 +142,7 @@ La app no tiene usuarios ni contraseñas, así que se protege de otra forma:
   mandarle órdenes (CSRF) ni leer sus respuestas haciéndose pasar por `localhost` (DNS rebinding).
 - Los datos que llegan del navegador se validan, y los comandos externos (yt-dlp, ffmpeg, brew) se lanzan con
   argumentos fijos, nunca con texto libre en una shell.
-- Solo se borran archivos dentro de `data/audio`.
+- Solo se borran archivos dentro de `data/audio` y `data/covers`.
 
 ## Desarrollo
 
@@ -128,7 +159,7 @@ npx tsc --noEmit  # comprobar tipos
 | Carpeta | Contenido |
 |---|---|
 | `src/app/` | páginas (`/`, `/library`, `/export`, `/tools`) y API (`/api/...`) |
-| `src/components/` | componentes de React (reproductor, biblioteca, exportador…) |
+| `src/components/` | componentes de React (buscador, reproductor, biblioteca, exportador…) |
 | `src/lib/` | lógica de servidor: base de datos, cola de descargas, ffmpeg, limpieza de títulos |
 | `src/proxy.ts` | la "puerta" que filtra peticiones |
 
