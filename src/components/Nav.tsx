@@ -31,7 +31,9 @@ export default function Nav() {
       className="relative z-20 mx-auto flex w-full max-w-2xl flex-wrap items-baseline gap-x-6 gap-y-4 px-6 pt-20 pb-16 text-sm"
       style={{ viewTransitionName: "site-header" }}
     >
-      <span className="text-neutral-500">mixtape</span>
+      <Link href="/" transitionTypes={current === 0 ? [] : ["nav-back"]} className="text-neutral-500 hover:text-white">
+        mixtape
+      </Link>
       {/* Idioma: el actual en claro. Cambiarlo guarda la cookie y vuelve a pintar la página (lo que suena sigue sonando) */}
       <span
         className={`flex gap-1.5 text-xs text-neutral-600 ${changing ? "opacity-50" : ""}`}

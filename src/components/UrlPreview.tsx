@@ -314,8 +314,34 @@ export default function UrlPreview({ library, folders }: Props) {
         </button>
       </form>
 
-      {status.state === "idle" && url === "" && recent.length > 0 && (
-        <div className="animate-fade -mt-4 flex flex-col gap-1">
+      {/* Campo vacío: las últimas búsquedas o, la primera vez, qué se puede hacer. Al escribir se desvanece */}
+      {status.state === "idle" && recent?.length === 0 && (
+        <div
+          inert={url !== ""}
+          className={`animate-fade flex flex-col gap-5 transition-opacity duration-300 ${url ? "opacity-0" : ""}`}
+        >
+          <p className="text-neutral-300">{r(t.download.emptyTitle)}</p>
+          <ul className="flex flex-col gap-2 text-neutral-500">
+            {[
+              ["▶", t.download.emptyListen],
+              ["↓", t.download.emptySave],
+              ["→", t.download.emptyExport],
+            ].map(([symbol, text]) => (
+              <li key={symbol} className="flex items-baseline gap-3">
+                <span className="w-4 text-center text-neutral-600" aria-hidden>
+                  {symbol}
+                </span>
+                <span>{r(text)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {status.state === "idle" && recent !== null && recent.length > 0 && (
+        <div
+          inert={url !== ""}
+          className={`animate-fade -mt-4 flex flex-col gap-1 transition-opacity duration-300 ${url ? "opacity-0" : ""}`}
+        >
           <div className="flex justify-between pb-1 text-xs text-neutral-600">
             <span>{r(t.download.recent)}</span>
             <button onClick={forgetSearches} className="hover:text-neutral-300">

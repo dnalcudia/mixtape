@@ -166,6 +166,7 @@ export const FURIGANA: Record<string, string> = {
   再試行: "さい し こう",
   秒: "びょう",
   試聴: "し ちょう",
+  押: "お",
 };
 
 // Sin furigana a propósito: 分 tras un número cambia de lectura (1分 いっぷん, 3分 さんぷん, 22分 にじゅうにふん)

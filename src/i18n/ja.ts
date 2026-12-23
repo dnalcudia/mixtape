@@ -103,6 +103,10 @@ const ja: Dictionary = {
     previewMissing: "試聴なし",
     openOn: (service) => `${service} で開く`,
     failedCount: (n) => `ダウンロードエラー：${n}`,
+    emptyTitle: "曲やアーティストを検索するか、YouTube のリンクを貼ってください",
+    emptyListen: "ジャケットを押すと30秒の試聴",
+    emptySave: "選んだフォルダに保存",
+    emptyExport: "いつでも USB や iPod に書き出し",
     allOnPage: "このページをすべて",
     select: (title) => `${title} を選択`,
     page: (n) => `${n}ページ`,
@@ -266,6 +270,7 @@ const ja: Dictionary = {
   },
 
   tools: {
+    back: "← ダウンロード",
     title: "ツール",
     intro:
       "Mixtape は2つの外部プログラムを使います。YouTube はよく変わるので、ダウンロードに失敗したら、まず yt-dlp を更新してください。",

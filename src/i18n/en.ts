@@ -102,6 +102,10 @@ const en: Dictionary = {
     previewMissing: "no preview",
     openOn: (service) => `open on ${service}`,
     failedCount: (n) => `Failed downloads: ${n}`,
+    emptyTitle: "search for a song or an artist, or paste a YouTube link",
+    emptyListen: "press the cover to listen to 30 seconds",
+    emptySave: "save it to your library, in the folder you choose",
+    emptyExport: "export it to your USB or iPod whenever you like",
     allOnPage: "all on this page",
     select: (title) => `Select ${title}`,
     page: (n) => `page ${n}`,
@@ -265,6 +269,7 @@ const en: Dictionary = {
   },
 
   tools: {
+    back: "← download",
     title: "tools",
     intro:
       "Mixtape uses two external programs. YouTube changes often: if a download fails, the first thing to try is updating yt-dlp.",

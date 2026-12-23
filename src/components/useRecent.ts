@@ -33,11 +33,12 @@ export function rememberSearch(query: string) {
 
 export const forgetSearches = () => save([]);
 
-export function useRecent(): string[] {
+// null = aún no se sabe (el servidor no ve localStorage): así no asoma un instante la ayuda de la primera vez
+export function useRecent(): string[] | null {
   const saved = useSyncExternalStore(
     subscribe,
     () => localStorage.getItem(KEY),
-    () => null,
+    () => undefined,
   );
-  return useMemo(() => parse(saved), [saved]);
+  return useMemo(() => (saved === undefined ? null : parse(saved)), [saved]);
 }

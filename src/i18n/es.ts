@@ -108,6 +108,10 @@ const es = {
     previewMissing: "sin avance",
     openOn: (service: string) => `abrir en ${service}`,
     failedCount: (n: number) => `Descargas con error: ${n}`,
+    emptyTitle: "busca una canción o un artista, o pega un enlace de YouTube",
+    emptyListen: "pulsa la portada para escuchar 30 segundos",
+    emptySave: "guárdala en tu biblioteca, en la carpeta que elijas",
+    emptyExport: "expórtala a tu USB o iPod cuando quieras",
     allOnPage: "todas en esta página",
     select: (title: string) => `Seleccionar ${title}`,
     page: (n: number) => `página ${n}`,
@@ -271,6 +275,7 @@ const es = {
   },
 
   tools: {
+    back: "← descargar",
     title: "herramientas",
     intro:
       "Mixtape usa dos programas externos. YouTube cambia a menudo: si una descarga falla, lo primero es actualizar yt-dlp.",

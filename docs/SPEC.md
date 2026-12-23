@@ -325,5 +325,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      yendo a su propia carpeta. Si la carpeta se borra a mitad, la canción queda suelta.
    - **Cola en la navegación**: cuántas quedan, en toda la app; al pulsar, la lista con cancelar y reintentar. Cancelar para
      yt-dlp y borra lo descargado a medias.
-   - Al abrir: cursor en el campo (si no suena nada) y las 6 últimas búsquedas, guardadas solo en el navegador.
+   - Al abrir: cursor en el campo (si no suena nada) y las 6 últimas búsquedas, guardadas solo en el navegador. Sin ninguna
+     (la primera vez), una frase y tres líneas de qué se puede hacer.
+   - "mixtape" lleva al inicio, y herramientas tiene "← descargar".
    - Teclado: ↑ ↓ por los resultados, espacio escucha, Enter descarga.
