@@ -1,7 +1,7 @@
 "use client";
 // Pantalla de exportación: elegir canciones, formato y destino, y ver el progreso.
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { estimateBytes, type ExportFormat } from "@/lib/exportFormat";
@@ -33,7 +33,8 @@ type Order = "list" | "harmonic" | "wheel";
 type Progress =
   | { state: "idle" }
   | { state: "running"; done: number; total: number; title: string; folder?: string }
-  | { state: "done"; total: number; folder: string }
+  | { state: "done"; total: number; folder: string; failed: string[] }
+  | { state: "cancelled"; folder: string } // folder vacío = no se guardó ninguna
   | { state: "error"; message: string };
 
 const FORMATS: ExportFormat[] = ["mp3", "m4a"]; // su pista ("usb · coche", "ipod") la pone cada idioma
@@ -84,6 +85,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<Order>("list");
   const [progress, setProgress] = useState<Progress>({ state: "idle" });
+  const abortRef = useRef<AbortController | null>(null); // para el botón "cancelar"
 
   const destination = destinations.find((d) => d.id === destinationId) ?? destinations[0];
   // El orden de exportación es el de la lista (el de la carpeta, si se exporta una) o el armónico.
@@ -122,11 +124,17 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   }
 
   async function handleExport() {
-    setProgress({ state: "running", done: 0, total: chosen.length, title: "" });
+    setProgress({ state: "running", done: 0, total: chosen.length, title: chosen[0].title });
+    // Cancelar = cortar la petición: el servidor lo nota (request.signal) y para la conversión
+    const controller = new AbortController();
+    abortRef.current = controller;
+    let folder = "";
+    let saved = 0;
 
     try {
       const response = await fetch("/api/export", {
         method: "POST",
+        signal: controller.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ids: chosen.map((t) => t.id),
@@ -147,7 +155,6 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
-      let folder = "";
       let finished = false; // ¿llegó el evento final ("done" o "error")?
       for (;;) {
         const { value, done } = await reader.read();
@@ -159,13 +166,21 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
           const event: ExportEvent = JSON.parse(line);
           if (event.type === "done" || event.type === "error") finished = true;
           if (event.type === "start") folder = event.folder;
-          if (event.type === "progress") setProgress({ state: "running", ...event, folder });
-          if (event.type === "done") setProgress({ state: "done", total: event.total, folder: event.folder });
+          if (event.type === "progress") {
+            saved = event.saved;
+            setProgress({ state: "running", ...event, folder });
+          }
+          if (event.type === "done") setProgress({ state: "done", ...event });
           if (event.type === "error") setProgress({ state: "error", message: event.message });
         }
       }
       if (!finished) throw new Error("respuesta cortada");
     } catch {
+      if (controller.signal.aborted) {
+        setProgress({ state: "cancelled", folder: saved > 0 ? folder : "" });
+        router.refresh();
+        return;
+      }
       // El servidor se paró antes o durante la exportación: sin esto se quedaría en "exportando…" para siempre
       setProgress({ state: "error", message: "serverDown" });
       return; // sin servidor, refrescar la página acabaría en la pantalla de error del navegador
@@ -194,7 +209,12 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
             aria-label={t.export.mixNameLabel}
           />
           {running ? (
-            <span className="shrink-0 text-neutral-500">{r(t.export.exporting)}</span>
+            <span className="flex shrink-0 items-baseline gap-4 text-neutral-500">
+              {r(t.export.exporting)}
+              <button onClick={() => abortRef.current?.abort()} className="hover:text-white">
+                {r(t.export.cancel)}
+              </button>
+            </span>
           ) : (
             chosen.length > 0 && (
               <button
@@ -235,6 +255,11 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
               {r(t.export.done(progress.total))}{" "}
               <span className="text-neutral-300">{progress.folder}</span>
             </span>
+            {progress.failed.length > 0 && (
+              <span className="text-red-400">
+                {r(t.export.failed(progress.failed.length))} {progress.failed.join(" · ")}
+              </span>
+            )}
             {format === "m4a" && (
               <span className="text-neutral-600">
                 {r(t.export.ipodHint)}
@@ -243,6 +268,20 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
             <button onClick={() => revealFolder(progress.folder)} className="w-fit hover:text-neutral-300">
               {r(t.export.reveal)}
             </button>
+          </div>
+        )}
+
+        {progress.state === "cancelled" && (
+          <div className="flex flex-col gap-2 text-neutral-500">
+            <span>
+              {r(progress.folder ? t.export.cancelledKept : t.export.cancelled)}{" "}
+              <span className="text-neutral-300">{progress.folder}</span>
+            </span>
+            {progress.folder && (
+              <button onClick={() => revealFolder(progress.folder)} className="w-fit hover:text-neutral-300">
+                {r(t.export.reveal)}
+              </button>
+            )}
           </div>
         )}
 

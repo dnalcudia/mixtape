@@ -247,3 +247,22 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
        `<select>` (no admiten etiquetas dentro).
      - La lectura va centrada encima de cada grupo de kanji y puede sobresalir por los lados; no se usa
        `<ruby>` porque separa los kanji cuando la lectura es más ancha (対　象). Los lectores de pantalla la omiten.
+16. **Exportación más rápida y resistente**:
+   - **En paralelo**: se convierten hasta 4 canciones a la vez (la mitad de los núcleos) en una carpeta temporal del Mac.
+     Al destino se copian de una en una y en orden (`orderedPool`, con tests): muchos estéreos tocan en el orden en que
+     se escribieron los archivos en el USB. De paso, en el destino nunca hay canciones a medias.
+   - **Una canción que falla no para el resto**: se salta, su número queda libre y al final se dice cuáles faltan.
+     Sí paran todo los fallos que afectan a todas: destino desconectado, sin espacio o sin ffmpeg.
+   - **"cancelar"** junto a "exportando…". Lo ya copiado se queda y se dice dónde. Cerrar la pestaña hace lo mismo.
+   - Se pare como se pare, el `.m3u8` se escribe con las canciones que sí están. Si no hay ninguna, se quita la carpeta.
+   - Al terminar se borran los `._*` que macOS crea en FAT32 junto a cada archivo exportado.
+17. **Orden manual de las carpetas**:
+   - Dentro de una carpeta, con el orden "carpeta" y sin buscar, cada fila se puede arrastrar a otra posición. También
+     con el teclado. El orden se guarda en `playlist_tracks.position` y es el que usa la exportación.
+   - "Guardar este orden": con la carpeta ordenada por título, tono, etc., convierte lo que se ve en el orden de la carpeta.
+18. **Rediseño: portadas, color y menos cosas a la vista** (primero una maqueta; se construye si se aprueba):
+   - **Portadas** oficiales de YouTube Music en cada fila, guardadas en `data/`. Sin carátula fiable, un cuadro liso.
+     Al exportar van dentro del archivo.
+   - **Un acento de color** sacado de la portada de lo que suena: ondas, línea de progreso y fila actual. Lo demás, gris.
+   - **Menos a la vista**: "ordenar por" en un menú; LUFS, MB y "borrar" en un menú "⋯" por fila; en exportar, formato,
+     orden y volumen dentro de "opciones".
