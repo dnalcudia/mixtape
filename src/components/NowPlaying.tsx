@@ -108,9 +108,9 @@ export default function NowPlaying(props: Props) {
         </button>
       </div>
 
-      {/* La columna mide lo que la portada, que se encoge en ventanas bajas para que quepa todo */}
-      <div className="mx-auto flex w-[max(9rem,min(46vh,100vh-27rem,100vw-3rem))] shrink-0 flex-1 flex-col justify-center gap-7 pb-8">
-        <div ref={travelRef} className="relative z-10 aspect-square w-full">
+      {/* La portada se encoge en ventanas bajas para que quepa todo; los controles, no tanto, que necesitan su ancho */}
+      <div className="mx-auto flex w-[min(100vw-3rem,max(18rem,min(46vh,100vh-27rem)))] shrink-0 flex-1 flex-col justify-center gap-7 pb-8">
+        <div ref={travelRef} className="relative z-10 mx-auto aspect-square w-[min(100%,max(9rem,min(46vh,100vh-27rem)))]">
           <div ref={coverRef} className="h-full w-full">
             <Cover
               key={track.id}
