@@ -83,7 +83,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 - ▶ en cada fila y barra fija abajo: anterior / pausa / siguiente, salto con clic en la línea de progreso, cerrar.
 - "▶ reproducir" y "aleatorio" sobre la lista: crean una cola con lo visible, que sigue los cambios de esa carpeta (buscar no la cambia). La barra muestra "3 de 45".
 - Aleatorio (baraja de Fisher-Yates): activarlo baraja todo menos la actual; desactivarlo vuelve al orden de la lista.
-- "Anterior" pasados 3 s vuelve al principio de la canción. Teclado: espacio, Mayús+→ / Mayús+←; teclas multimedia del Mac vía Media Session.
+- "Anterior" pasados 3 s vuelve al principio de la canción. Teclado: espacio, ← / → (5 s), Mayús+→ / Mayús+←; teclas multimedia del Mac vía Media Session.
   Las teclas solo actúan con el reproductor abierto. Si se llega a un botón con el tabulador, espacio pulsa ese botón.
 - Se escucha al volumen igualado (−14 LUFS), con las mediciones de la descarga: un `GainNode` por reproductor
   (`levelGain`, `src/lib/playbackLevel.ts`) baja las fuertes y **sube las suaves** (hasta +12 dB; `audio.volume`
@@ -293,10 +293,15 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      Las casillas solo se ven al elegir canciones.
    - **Ondas con ritmo** (`lib/beat.ts`, con tests): el bombo lanza una ola del centro a los lados, la caja abre las cintas y
      los platillos sueltan chispas. El dibujo crece en las partes intensas de la canción y se encoge en las tranquilas.
+   - **Exportar**: nombre, portadas, desde, destino y "exportar →". Formato, orden y volumen, en "opciones"; la lista, en
+     "elegir canciones".
 19. **Pantalla "sonando"**: al pulsar la portada o el título en la barra de reproducción.
    - Portada grande, título, artista, progreso, controles, volumen y cuál es la siguiente. Nada más.
    - La portada viaja desde la barra y vuelve a ella; la página se desvanece sin desmontarse (búsqueda y posición se conservan)
      y las ondas suben al centro y crecen. La portada late un poco con el bombo.
    - Se cierra con "← volver" o Escape. Con "reducir movimiento", sin animaciones.
-   - **Exportar**: nombre, portadas, desde, destino y "exportar →". Formato, orden y volumen, en "opciones"; la lista, en
-     "elegir canciones".
+20. **"Sonando", más cómoda y viva**:
+   - Progreso: se arrastra (la canción salta al soltar), muestra el minuto bajo el puntero y ← / → saltan 5 s en toda la app.
+   - Al cambiar de canción, la portada nueva aparece sobre la anterior lo que dura el fundido del audio (mínimo 0,45 s).
+   - Modo reposo: 4 s sonando sin tocar nada y quedan la portada, en el centro, y las ondas. Cualquier gesto lo termina;
+     al cambiar de canción vuelve todo un momento. En pausa no hay reposo.

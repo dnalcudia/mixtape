@@ -4,14 +4,17 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useRuby, useT } from "@/i18n/I18nProvider";
-import Cover from "./Cover";
+import { coverSrc } from "./Cover";
+import CoverFade from "./CoverFade";
 import { clock, CurrentTime, ProgressLine, ShuffleIcon, SkipIcon, VolumeControl } from "./playerParts";
+import { useRest } from "./useRest";
 
 type Props = {
   track: { id: string; cover: boolean | null };
   title: string;
   artist: string;
-  next: { title: string; artist: string } | null;
+  next: { id: string; cover: boolean | null; title: string; artist: string } | null;
+  fade: number; // segundos del fundido con el que entró la canción
   playing: boolean;
   duration: number;
   shuffle: boolean;
@@ -51,6 +54,7 @@ export default function NowPlaying(props: Props) {
   const r = useRuby();
   const rootRef = useRef<HTMLDivElement>(null);
   const travelRef = useRef<HTMLDivElement>(null);
+  const restRef = useRef<HTMLDivElement>(null);
   const handlersRef = useRef({ onClose, onClosed });
   useEffect(() => {
     handlersRef.current = { onClose, onClosed };
@@ -76,6 +80,26 @@ export default function NowPlaying(props: Props) {
     return () => animation.cancel();
   }, [closing, barRef]);
 
+  // Modo reposo: sonando y sin tocar nada, quedan la portada (que se va al centro) y las ondas. Al cambiar de canción
+  // vuelve todo unos segundos, para ver cuál es.
+  const resting = useRest(playing && !closing, track.id);
+  useLayoutEffect(() => {
+    const el = restRef.current!;
+    if (!resting) {
+      el.style.translate = "";
+      return;
+    }
+    // Se mide el hueco de la portada (travelRef), que no se mueve con el reposo
+    const box = travelRef.current!.getBoundingClientRect();
+    el.style.translate = `0 ${window.innerHeight / 2 - (box.top + box.height / 2)}px`;
+  }, [resting]);
+
+  // La portada siguiente se descarga antes de que haga falta: así el fundido no empieza con un hueco
+  const nextCover = next?.cover ? coverSrc(next.id, "large") : null;
+  useEffect(() => {
+    if (nextCover) new Image().src = nextCover;
+  }, [nextCover]);
+
   // Mientras está abierta: el foco entra aquí, la página de detrás no se desplaza y Escape cierra
   useEffect(() => {
     if (closing) return;
@@ -99,7 +123,7 @@ export default function NowPlaying(props: Props) {
       aria-modal
       aria-label={t.player.nowPlaying}
       tabIndex={-1}
-      className={`fixed inset-0 z-30 flex flex-col overflow-x-clip overflow-y-auto text-sm outline-none! ${playing ? "waves-on" : ""} ${closing ? "now-closing pointer-events-none" : ""}`}
+      className={`fixed inset-0 z-30 flex flex-col overflow-x-clip overflow-y-auto text-sm outline-none! ${playing ? "waves-on" : ""} ${closing ? "now-closing pointer-events-none" : ""} ${resting ? "now-resting cursor-none" : ""}`}
     >
       <div className="now-fade mx-auto w-full max-w-2xl px-6 pt-10 pb-4 [@media(min-height:700px)]:sm:pt-20">
         <button onClick={onClose} className="text-neutral-500 hover:text-white">
@@ -110,25 +134,22 @@ export default function NowPlaying(props: Props) {
       {/* La portada se encoge en ventanas bajas para que quepa todo; los controles, no tanto, que necesitan su ancho */}
       <div className="mx-auto flex w-[min(100vw-3rem,max(18rem,min(46vh,100vh-27rem)))] shrink-0 flex-1 flex-col justify-center gap-7 pb-8">
         <div ref={travelRef} className="relative z-10 mx-auto aspect-square w-[min(100%,max(9rem,min(46vh,100vh-27rem)))]">
-          <div ref={coverRef} className="h-full w-full">
-            <Cover
-              key={track.id}
-              id={track.id}
-              has={track.cover}
-              size="large"
-              className={`h-full w-full rounded-lg text-4xl ${track.cover ? "" : "border border-neutral-800"}`}
-            />
+          <div ref={restRef} className="now-rest h-full w-full">
+            <div ref={coverRef} className="h-full w-full">
+              <CoverFade track={track} seconds={props.fade} size="large" className="h-full w-full rounded-lg text-4xl" />
+            </div>
           </div>
         </div>
 
         <div className="now-fade flex flex-col gap-6">
-          <div>
+          {/* key: con cada canción, título y artista vuelven a aparecer con su fundido */}
+          <div key={track.id} className="animate-fade">
             <p className="line-clamp-2 text-[1.375rem] leading-tight font-medium tracking-tight text-neutral-100">{title}</p>
             <p className="mt-1 truncate text-neutral-500">{artist}</p>
           </div>
 
           <div>
-            <ProgressLine duration={duration} onSeek={props.onSeek} />
+            <ProgressLine trackId={track.id} duration={duration} onSeek={props.onSeek} />
             <div className="flex justify-between text-xs tabular-nums text-neutral-500">
               <span>
                 <CurrentTime />

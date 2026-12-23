@@ -1,6 +1,7 @@
 "use client";
 // Piezas que comparten la barra de reproducción y la pantalla "sonando".
 
+import { useState } from "react";
 import { useT } from "@/i18n/I18nProvider";
 import { usePlaybackSecond, usePlaybackTime } from "./playbackTime";
 
@@ -50,29 +51,67 @@ export function CurrentTime() {
   return clock(usePlaybackSecond());
 }
 
-// Línea de progreso, del color de la portada: clic para saltar a ese punto
-type ProgressProps = { duration: number; onSeek: (seconds: number) => void };
-export function ProgressLine({ duration, onSeek }: ProgressProps) {
+// Línea de progreso, del color de la portada. Se pulsa o se arrastra para saltar a un punto, y al pasar por encima dice
+// cuál es. Con el teclado, ← y → (los atiende PlayerProvider en toda la app).
+type ProgressProps = { trackId: string; duration: number; onSeek: (seconds: number) => void };
+export function ProgressLine({ trackId, duration, onSeek }: ProgressProps) {
   const t = useT();
   const time = usePlaybackTime();
-  const progress = duration ? Math.min(time / duration, 1) : 0;
+  // Dónde está el puntero (0–1). dragging: de qué canción se está arrastrando; si cambia a mitad, no se salta en la nueva
+  const [pointer, setPointer] = useState<number | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const active = dragging === trackId && pointer !== null;
+  // Al arrastrar se mueve solo la línea; la canción salta al soltar (saltar a cada paso sonaría a trompicones)
+  const progress = active ? pointer : duration ? Math.min(time / duration, 1) : 0;
+  const ratio = (e: React.PointerEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    return Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+  };
+
   return (
     <div
-      className="group h-3 -translate-y-1.5 cursor-pointer"
-      onClick={(e) => {
-        const box = e.currentTarget.getBoundingClientRect();
-        onSeek(((e.clientX - box.left) / box.width) * duration);
+      className="group relative h-3 -translate-y-1.5 cursor-pointer touch-none select-none"
+      onPointerDown={(e) => {
+        if (e.button !== 0 || !e.isPrimary) return;
+        e.currentTarget.setPointerCapture(e.pointerId); // sigue aunque el puntero se salga de la línea
+        setPointer(ratio(e));
+        setDragging(trackId);
       }}
+      onPointerMove={(e) => setPointer(ratio(e))}
+      onPointerUp={(e) => {
+        if (active) onSeek(ratio(e) * duration);
+        setDragging(null);
+        if (e.pointerType !== "mouse") setPointer(null);
+      }}
+      onPointerCancel={() => setDragging(null)}
+      onLostPointerCapture={() => setDragging(null)}
+      onPointerLeave={() => dragging === null && setPointer(null)}
       role="slider"
       aria-label={t.player.position}
       aria-valuemin={0}
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(time)}
-      tabIndex={-1}
+      aria-valuetext={clock(time)}
+      tabIndex={0}
     >
-      <div className="mt-1.5 h-px bg-neutral-800 group-hover:h-0.5">
+      {/* La línea crece desde su centro: con height cambiaría de sitio */}
+      <div className={`absolute inset-x-0 top-1.5 h-px bg-neutral-800 transition-transform duration-200 group-hover:scale-y-300 ${active ? "scale-y-300" : ""}`}>
         <div className="bg-accent h-full transition-colors duration-500" style={{ width: `${progress * 100}%` }} />
       </div>
+      <span
+        className={`bg-accent absolute top-1.5 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-[scale,opacity] duration-200 group-hover:scale-100 group-hover:opacity-100 ${active ? "" : "scale-50 opacity-0"}`}
+        style={{ left: `${progress * 100}%` }}
+        aria-hidden
+      />
+      {pointer !== null && (
+        <span
+          className="animate-fade pointer-events-none absolute bottom-full mb-1 -translate-x-1/2 rounded bg-neutral-900 px-1.5 py-0.5 text-xs tabular-nums text-neutral-300"
+          style={{ left: `clamp(1.5rem, ${pointer * 100}%, 100% - 1.5rem)` }}
+          aria-hidden
+        >
+          {clock(pointer * duration)}
+        </span>
+      )}
     </div>
   );
 }
