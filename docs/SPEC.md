@@ -81,7 +81,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 
 ## Reproducción (biblioteca)
 - ▶ en cada fila y barra fija abajo: anterior / pausa / siguiente, salto con clic en la línea de progreso, cerrar.
-- "▶ reproducir" y "aleatorio" sobre la lista: crean una cola con lo visible (una foto: buscar después no la cambia). La barra muestra "3 de 45".
+- "▶ reproducir" y "aleatorio" sobre la lista: crean una cola con lo visible, que sigue los cambios de esa carpeta (buscar no la cambia). La barra muestra "3 de 45".
 - Aleatorio (baraja de Fisher-Yates): activarlo baraja todo menos la actual; desactivarlo vuelve al orden de la lista.
 - "Anterior" pasados 3 s vuelve al principio de la canción. Teclado: espacio, Mayús+→ / Mayús+←; teclas multimedia del Mac vía Media Session.
   Las teclas solo actúan con el reproductor abierto. Si se llega a un botón con el tabulador, espacio pulsa ese botón.
@@ -277,7 +277,8 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      canción: las que faltan en el orden enviado van al final (`mergeOrder`, con tests).
    - Movimiento: al agarrar una fila se levanta un poco; al soltarla (o cancelar, o moverla con el teclado) se desliza hasta
      su sitio en ~0,4 s (técnica FLIP). Con "reducir movimiento", sin animación.
-   - La cola que ya está sonando no cambia: es una foto de la lista.
+   - Si suena esa carpeta, la cola la sigue en vivo: mover, ordenar, añadir o quitar cambia lo que viene, sin cortar la que
+     suena (`playQueue.ts`). Con aleatorio se respeta la baraja. Lo que se puso desde una búsqueda se queda como estaba.
 18. **Rediseño: portadas, color y menos cosas a la vista** (según la maqueta aprobada):
    - **Portadas** oficiales de YouTube Music en cada fila, en el reproductor y en el centro de control de macOS. Se guardan en
      `data/covers` (grande y pequeña). Solo si coinciden título y artista (`pickCover`, con tests): mejor ninguna que una

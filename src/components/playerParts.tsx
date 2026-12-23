@@ -2,6 +2,7 @@
 // Piezas que comparten la barra de reproducción y la pantalla "sonando".
 
 import { useT } from "@/i18n/I18nProvider";
+import { usePlaybackSecond, usePlaybackTime } from "./playbackTime";
 
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -44,10 +45,16 @@ export function ShuffleIcon() {
   );
 }
 
+// Por dónde va la canción: "1:32"
+export function CurrentTime() {
+  return clock(usePlaybackSecond());
+}
+
 // Línea de progreso, del color de la portada: clic para saltar a ese punto
-type ProgressProps = { time: number; duration: number; onSeek: (seconds: number) => void };
-export function ProgressLine({ time, duration, onSeek }: ProgressProps) {
+type ProgressProps = { duration: number; onSeek: (seconds: number) => void };
+export function ProgressLine({ duration, onSeek }: ProgressProps) {
   const t = useT();
+  const time = usePlaybackTime();
   const progress = duration ? Math.min(time / duration, 1) : 0;
   return (
     <div

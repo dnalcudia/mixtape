@@ -34,6 +34,7 @@ const BANDS: Record<"bass" | "mid" | "high", Band> = {
 
 // Cada cinta: qué banda la mueve, a qué altura de la pantalla está, cuántas líneas tiene, etc.
 const STEP = 8; // px entre puntos de cada línea
+const FRAME = 1000 / 60; // en pantallas de 120 Hz, dibujar el doble no se aprecia y cuesta el doble
 const MAX_RIPPLES = 4; // olas a la vez
 const MAX_SPARKS = 70;
 const RIBBONS = [
@@ -84,12 +85,28 @@ export default function Waves({ analyser, playing, hue, focus, beatRef }: Props)
     let sparks: { x: number; y: number; vx: number; vy: number; age: number; life: number }[] = [];
     let data = new Uint8Array(0);
 
+    // Lo que solo depende del punto de la pantalla se calcula una vez (aquí) y no en cada línea de cada fotograma.
+    // La animación desplaza cada seno: sen(a + b) = sen a · cos b + cos a · sen b, con a fijo en cada punto y b igual para
+    // toda la línea. Así dibujar un punto son unas multiplicaciones, sin ningún seno.
+    let shapes: { envelope: number[]; sinA: number[]; cosA: number[]; sinB: number[]; cosB: number[] }[] = [];
+
     // El canvas se dibuja a la resolución real de la pantalla (×2 en Retina) para que las líneas no se vean borrosas
     function resize() {
       const dpr = window.devicePixelRatio || 1;
       canvas!.width = window.innerWidth * dpr;
       canvas!.height = window.innerHeight * dpr;
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const points = Array.from({ length: Math.floor(window.innerWidth / STEP) + 1 }, (_, i) => (i * STEP) / window.innerWidth);
+      shapes = RIBBONS.map(({ waves }) => {
+        const phases = points.map((u) => u * Math.PI * 2 * waves);
+        return {
+          envelope: points.map((u) => Math.sin(Math.PI * u) ** 1.5), // más quieta en los bordes
+          sinA: phases.map((a) => Math.sin(a)),
+          cosA: phases.map((a) => Math.cos(a)),
+          sinB: phases.map((a) => Math.sin(a * 1.9)),
+          cosB: phases.map((a) => Math.cos(a * 1.9)),
+        };
+      });
     }
     resize();
     window.addEventListener("resize", resize);
@@ -132,6 +149,10 @@ export default function Waves({ analyser, playing, hue, focus, beatRef }: Props)
     }
 
     function draw(now: number) {
+      if (now - last < FRAME * 0.8) {
+        frame = requestAnimationFrame(draw);
+        return;
+      }
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
       const node = analyser.current;
@@ -164,7 +185,7 @@ export default function Waves({ analyser, playing, hue, focus, beatRef }: Props)
         if (isPlaying && h > 0) spark(h);
       }
 
-      level += ((isPlaying ? 1 : 0) - level) * (isPlaying ? 0.04 : 0.03);
+      level += ((isPlaying ? 1 : 0) - level) * approach(dt, isPlaying ? 0.4 : 0.55);
       pulse *= Math.exp(-dt / 0.16);
       fan *= Math.exp(-dt / 0.3);
       stage += ((focusRef.current ? 1 : 0) - stage) * approach(dt, 0.25);
@@ -175,9 +196,9 @@ export default function Waves({ analyser, playing, hue, focus, beatRef }: Props)
       if (target !== null) {
         // Viniendo del gris no hay tono que recorrer: se empieza directamente en el nuevo
         const diff = saturation < 1 ? target - tone : ((target - tone + 540) % 360) - 180;
-        tone = (tone + diff * (saturation < 1 ? 1 : 0.03) + 360) % 360;
+        tone = (tone + diff * (saturation < 1 ? 1 : approach(dt, 0.55)) + 360) % 360;
       }
-      saturation += ((target === null ? 0 : 80) - saturation) * 0.03;
+      saturation += ((target === null ? 0 : 80) - saturation) * approach(dt, 0.55);
       const intensity = (energy.bass + energy.mid + energy.high) / 3;
       time += dt * (0.25 + intensity * 0.9 + mood * 0.6 + pulse * 1.2); // cada bombo da un empujón
 
@@ -189,7 +210,8 @@ export default function Waves({ analyser, playing, hue, focus, beatRef }: Props)
         // La ola es la misma para todas las líneas: se calcula una vez por fotograma
         const lift = Array.from({ length: Math.floor(width / STEP) + 1 }, (_, i) => rippleAt((i * STEP) / width));
         ctx!.globalCompositeOperation = "lighter"; // las líneas que se cruzan suman luz
-        for (const ribbon of RIBBONS) {
+        for (const [n, ribbon] of RIBBONS.entries()) {
+          const { envelope, sinA, cosA, sinB, cosB } = shapes[n];
           const e = energy[ribbon.band];
           const amplitude = height * ribbon.spread * (0.2 + e * 1.1) * (0.6 + mood * 0.8) * (1 + pulse * 0.35) * (1 + stage * 0.5);
           const center = height * (ribbon.y + (0.42 + (ribbon.y - 0.7) * 0.9 - ribbon.y) * stage);
@@ -206,23 +228,19 @@ export default function Waves({ analyser, playing, hue, focus, beatRef }: Props)
 
           // Trazo de una línea de la cinta; offset 0–1 la desfasa un poco respecto a las demás
           const trace = (offset: number) => {
+            const a = time * ribbon.speed + offset * 1.6;
+            const b = offset * 3.1 - time * ribbon.speed * 0.8;
+            const swing = amplitude * (1 - offset * 0.45);
+            const [sa, ca] = [Math.sin(a) * 0.65 * swing, Math.cos(a) * 0.65 * swing];
+            const [sb, cb] = [Math.sin(b) * 0.35 * swing, Math.cos(b) * 0.35 * swing];
+            const spread = (offset - 0.5) * fan * height * 0.11; // abanico: las líneas se separan
+            const wave = height * 0.075 * (1 - offset * 0.6); // ola del bombo
             ctx!.beginPath();
-            for (let x = 0; x <= width; x += STEP) {
-              const u = x / width;
-              const envelope = Math.sin(Math.PI * u) ** 1.5; // más quieta en los bordes
-              const phase = u * Math.PI * 2 * ribbon.waves;
-              const t = time * ribbon.speed;
-              const y =
-                center +
-                amplitude *
-                  envelope *
-                  (Math.sin(phase + t + offset * 1.6) * 0.65 +
-                    Math.sin(phase * 1.9 - t * 0.8 + offset * 3.1) * 0.35) *
-                  (1 - offset * 0.45) +
-                (offset - 0.5) * fan * envelope * height * 0.11 - // abanico: las líneas se separan
-                lift[x / STEP] * envelope * height * 0.075 * (1 - offset * 0.6); // ola del bombo
-              if (x === 0) ctx!.moveTo(x, y);
-              else ctx!.lineTo(x, y);
+            for (let i = 0; i < envelope.length; i++) {
+              const shape = sinA[i] * ca + cosA[i] * sa + sinB[i] * cb + cosB[i] * sb;
+              const y = center + envelope[i] * (shape + spread - lift[i] * wave);
+              if (i === 0) ctx!.moveTo(0, y);
+              else ctx!.lineTo(i * STEP, y);
             }
             ctx!.stroke();
           };

@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useRuby, useT } from "@/i18n/I18nProvider";
 import Cover from "./Cover";
-import { clock, ProgressLine, ShuffleIcon, SkipIcon, VolumeControl } from "./playerParts";
+import { clock, CurrentTime, ProgressLine, ShuffleIcon, SkipIcon, VolumeControl } from "./playerParts";
 
 type Props = {
   track: { id: string; cover: boolean | null };
@@ -13,7 +13,6 @@ type Props = {
   artist: string;
   next: { title: string; artist: string } | null;
   playing: boolean;
-  time: number;
   duration: number;
   shuffle: boolean;
   volume: number;
@@ -46,7 +45,7 @@ function toBar(big: HTMLElement, bar: HTMLElement | null): string | null {
 }
 
 export default function NowPlaying(props: Props) {
-  const { track, title, artist, next, playing, time, duration, shuffle, closing, barRef, coverRef } = props;
+  const { track, title, artist, next, playing, duration, shuffle, closing, barRef, coverRef } = props;
   const { onClose, onClosed } = props;
   const t = useT();
   const r = useRuby();
@@ -129,9 +128,11 @@ export default function NowPlaying(props: Props) {
           </div>
 
           <div>
-            <ProgressLine time={time} duration={duration} onSeek={props.onSeek} />
+            <ProgressLine duration={duration} onSeek={props.onSeek} />
             <div className="flex justify-between text-xs tabular-nums text-neutral-500">
-              <span>{clock(time)}</span>
+              <span>
+                <CurrentTime />
+              </span>
               <span>{clock(duration)}</span>
             </div>
           </div>

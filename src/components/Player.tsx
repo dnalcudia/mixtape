@@ -4,7 +4,7 @@
 
 import { useRuby, useT } from "@/i18n/I18nProvider";
 import Menu, { MenuInfo, MenuItem } from "./Menu";
-import { clock, ProgressLine, ShuffleIcon, SkipIcon, VolumeControl } from "./playerParts";
+import { clock, CurrentTime, ProgressLine, ShuffleIcon, SkipIcon, VolumeControl } from "./playerParts";
 
 type Props = {
   ref: React.Ref<HTMLDivElement>;
@@ -14,7 +14,6 @@ type Props = {
   title: string;
   artist: string;
   playing: boolean;
-  time: number; // segundos
   duration: number;
   position: number; // 3 → "3 de 12"
   queueLength: number;
@@ -34,7 +33,7 @@ type Props = {
 };
 
 export default function Player({ ref, ...props }: Props) {
-  const { cover, title, artist, playing, time, duration, position, queueLength, shuffle, crossfade, crossfadeOptions } = props;
+  const { cover, title, artist, playing, duration, position, queueLength, shuffle, crossfade, crossfadeOptions } = props;
   const { onToggle, onNext, onPrevious, onShuffle, onCrossfade, onSeek, onClose, volume, onVolume, onMute, hidden, onExpand } = props;
   const t = useT();
   const r = useRuby();
@@ -46,7 +45,7 @@ export default function Player({ ref, ...props }: Props) {
       inert={hidden}
       className={`group/player animate-slide-up fixed inset-x-0 bottom-0 z-20 border-t border-neutral-900 bg-[#0a0a0a] text-sm transition-transform duration-[420ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${hidden ? "translate-y-full" : ""}`}
     >
-      <ProgressLine time={time} duration={duration} onSeek={onSeek} />
+      <ProgressLine duration={duration} onSeek={onSeek} />
 
       <div className="mx-auto flex max-w-2xl items-center gap-4 px-6 pb-4">
         {/* Portada y título abren la pantalla "sonando" */}
@@ -84,7 +83,7 @@ export default function Player({ ref, ...props }: Props) {
           </span>
         )}
         <span className="hidden tabular-nums text-neutral-500 sm:block">
-          {clock(time)} / {clock(duration)}
+          <CurrentTime /> / {clock(duration)}
         </span>
         {/* En ventana estrecha queda el altavoz y Mayús+↑ / ↓ */}
         <VolumeControl volume={volume} onVolume={onVolume} onMute={onMute} className="hidden sm:block" />

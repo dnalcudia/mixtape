@@ -2,7 +2,18 @@
 // Biblioteca: carpetas, canciones sueltas, búsqueda instantánea, edición en línea, borrado y reproducción.
 // Recibe las canciones ya leídas por el servidor; la búsqueda filtra aquí, en el navegador.
 
-import { useOptimistic, useRef, useState, useSyncExternalStore, useTransition, ViewTransition } from "react";
+import {
+  memo,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useOptimistic,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+  ViewTransition,
+} from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,6 +28,7 @@ import {
   updateTrack,
 } from "@/app/library/actions";
 import { usePlayer } from "./PlayerProvider";
+import { useStableHandlers } from "./useStableHandlers";
 import NewFolderRow from "./NewFolderRow";
 import SelectionBar from "./SelectionBar";
 import SortControl from "./SortControl";
@@ -85,6 +97,8 @@ export type LibraryFolder = {
   trackIds: string[]; // en orden
 };
 
+const NO_IDS: string[] = []; // siempre el mismo: uno nuevo en cada render haría recalcular la lista
+
 type Props = {
   tracks: LibraryTrack[];
   folders: LibraryFolder[];
@@ -99,10 +113,15 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
   const [analyzed, setAnalyzed] = useState<Map<string, Pick<LibraryTrack, "musicalKey" | "keyStrength" | "bpm">>>(
     new Map(),
   );
-  const tracks = serverTracks.map((t) => {
-    const a = analyzed.get(t.id);
-    return a ? { ...t, ...a } : t;
-  });
+  // useMemo: con cientos de canciones, rehacer las listas en cada render se nota. Solo se recalculan si cambian sus datos
+  const tracks = useMemo(
+    () =>
+      serverTracks.map((t) => {
+        const a = analyzed.get(t.id);
+        return a ? { ...t, ...a } : t;
+      }),
+    [serverTracks, analyzed],
+  );
   const [query, setQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pending, startTransition] = useTransition();
@@ -119,25 +138,33 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
 
   const sort = useSort();
 
-  const byId = new Map(tracks.map((t) => [t.id, t]));
+  const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
   const folder = folderId === null ? null : (folders.find((f) => f.id === folderId) ?? null);
   // Orden manual: la lista cambia en cuanto sueltas la fila (useOptimistic) mientras el servidor lo guarda.
   // Tiene su propia transición para no atenuar la página entera, como hacen los demás cambios.
-  const [folderIds, setFolderIds] = useOptimistic(folder?.trackIds ?? []);
+  const [folderIds, setFolderIds] = useOptimistic(folder?.trackIds ?? NO_IDS);
   const [, startReorder] = useTransition();
   const [moved, setMoved] = useState(""); // aviso para lectores de pantalla
   const [choosing, setChoosing] = useState(false); // "elegir canciones": se ven las casillas
   // Canciones que no están en ninguna carpeta
-  const inSomeFolder = new Set(folders.flatMap((f) => f.trackIds));
-  const loose = tracks.filter((t) => !inSomeFolder.has(t.id));
+  const loose = useMemo(() => {
+    const inSomeFolder = new Set(folders.flatMap((f) => f.trackIds));
+    return tracks.filter((t) => !inSomeFolder.has(t.id));
+  }, [tracks, folders]);
 
   // Qué lista se ve: la de la carpeta abierta (en su orden), o en la raíz las sueltas.
   // Al buscar en la raíz se busca en TODA la biblioteca.
-  const q = query.trim();
-  const matches = (t: LibraryTrack) => matchesQuery(`${t.title} ${t.artist}`, q);
-  const base = folder ? folderIds.flatMap((id) => byId.get(id) ?? []) : q ? tracks : loose;
+  // useDeferredValue: la letra aparece al momento en el campo y la lista se filtra justo después; si sigues
+  // escribiendo, React deja a medias la lista vieja y empieza con la nueva.
+  const q = useDeferredValue(query.trim());
+  const inFolder = folder !== null;
   // Lo que se ve, ya ordenado: "reproducir", "aleatorio" y "todas" usan este mismo orden
-  const visible = sortTracks(q ? base.filter(matches) : base, sort, locale);
+  const { key: sortKey, direction: sortDirection } = sort;
+  const visible = useMemo(() => {
+    const base = inFolder ? folderIds.flatMap((id) => byId.get(id) ?? []) : q ? tracks : loose;
+    const found = q ? base.filter((t) => matchesQuery(`${t.title} ${t.artist}`, q)) : base;
+    return sortTracks(found, { key: sortKey, direction: sortDirection }, locale);
+  }, [inFolder, folderIds, byId, q, tracks, loose, sortKey, sortDirection, locale]);
   const showFolders = !folder && !q;
   // Se puede arrastrar cuando lo que se ve es el orden de la carpeta, entero
   const manual = folder !== null && !q && sort.key === "added" && sort.direction === "asc" && visible.length > 1;
@@ -157,13 +184,24 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
     setMoved(t.library.moved(visible[from].title, to + 1, visible.length));
   });
 
+  // Si lo que suena salió de esta lista, la cola sigue sus cambios: mover una canción, ordenar, añadir o quitar.
+  // Buscando no: la lista filtrada no es "la lista". Y si se empezó a escuchar desde una búsqueda, esa cola se queda como está.
+  const source = q ? null : folder ? `folder:${folder.id}` : "loose";
+  const { syncQueue } = player;
+  const following = source !== null && player.source === source;
+  useEffect(() => {
+    if (following) syncQueue(visible);
+  }, [following, visible, syncQueue]);
+
   // Canciones con el mismo título y artista que otra (para poder limpiar duplicados)
-  const counts = new Map<string, number>();
-  for (const t of tracks) {
-    const key = normalize(`${t.title}|${t.artist}`);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  const isDuplicate = (t: LibraryTrack) => (counts.get(normalize(`${t.title}|${t.artist}`)) ?? 0) > 1;
+  const duplicates = useMemo(() => {
+    const byName = new Map<string, string[]>();
+    for (const t of tracks) {
+      const key = normalize(`${t.title}|${t.artist}`);
+      byName.set(key, [...(byName.get(key) ?? []), t.id]);
+    }
+    return new Set([...byName.values()].filter((ids) => ids.length > 1).flat());
+  }, [tracks]);
 
   const totalDuration = visible.reduce((sum, t) => sum + (t.duration ?? 0), 0);
   const totalSize = visible.reduce((sum, t) => sum + t.size, 0);
@@ -231,7 +269,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
   // ▶ de una fila: si ya suena, pausa / sigue; si no, cola nueva con la lista visible desde esa canción.
   function play(track: LibraryTrack) {
     if (track.id === player.currentId) player.toggle();
-    else player.startQueue(visible, track, player.shuffleOn);
+    else player.startQueue(visible, track, player.shuffleOn, source);
   }
 
   function toggleSelected(id: string, on: boolean) {
@@ -288,6 +326,16 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
       router.push("/library", { transitionTypes: ["nav-back"] });
     });
   }
+
+  // Lo que puede hacer cada fila. Siempre las mismas funciones: así solo se repinta la fila que cambia, no todas
+  const rowActions = useStableHandlers<RowActions>({
+    select: toggleSelected,
+    play,
+    forget: player.removeTrack,
+    removeHere: (id) => startTransition(() => (folder ? removeFromPlaylist(folder.id, [id]) : undefined)),
+    dragStart: onPointerDown,
+    dragKey: onKeyDown,
+  });
 
   if (tracks.length === 0 && folders.length === 0) return <EmptyLibrary />;
   if (folderId !== null && !folder) {
@@ -465,12 +513,12 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
               {visible.length > 0 && (
                 <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 text-neutral-500">
                   <button
-                    onClick={() => player.startQueue(visible, null, false)}
+                    onClick={() => player.startQueue(visible, null, false, source)}
                     className="text-neutral-100 hover:text-white"
                   >
                     {r(t.library.play)}
                   </button>
-                  <button onClick={() => player.startQueue(visible, null, true)} className="hover:text-white">
+                  <button onClick={() => player.startQueue(visible, null, true, source)} className="hover:text-white">
                     {r(t.library.shuffle)}
                   </button>
                   {folder && (
@@ -534,17 +582,15 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                   <TrackRow
                     key={track.id}
                     track={track}
-                    duplicate={isDuplicate(track)}
+                    index={i}
+                    duplicate={duplicates.has(track.id)}
                     selected={selectedIds.has(track.id)}
                     selecting={selecting}
-                    onSelect={(on) => toggleSelected(track.id, on)}
                     isCurrent={track.id === player.currentId}
                     isPlaying={track.id === player.currentId && player.playing}
-                    onPlay={() => play(track)}
-                    onDelete={() => player.removeTrack(track.id)}
-                    onRemoveHere={folder ? () => startTransition(() => removeFromPlaylist(folder.id, [track.id])) : undefined}
-                    onDragStart={manual ? (e) => onPointerDown(e, i) : undefined}
-                    onDragKey={(e) => onKeyDown(e, i)}
+                    inFolder={folder !== null}
+                    movable={manual}
+                    actions={rowActions}
                   />
                 ))}
               </ul>
@@ -575,34 +621,40 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
   );
 }
 
+type RowActions = {
+  select: (id: string, on: boolean) => void;
+  play: (track: LibraryTrack) => void;
+  forget: (id: string) => void; // se va a borrar: que salga de la cola
+  removeHere: (id: string) => void; // quitarla de la carpeta abierta
+  dragStart: (e: React.PointerEvent<HTMLElement>, index: number) => void;
+  dragKey: (e: React.KeyboardEvent<HTMLElement>, index: number) => void;
+};
+
 type RowProps = {
   track: LibraryTrack;
+  index: number; // su posición en la lista
   duplicate: boolean;
   selected: boolean;
   selecting: boolean; // eligiendo canciones: se ven las casillas
-  onSelect: (on: boolean) => void;
   isCurrent: boolean;
   isPlaying: boolean;
-  onPlay: () => void;
-  onDelete: () => void;
-  onRemoveHere?: () => void; // solo dentro de una carpeta
-  onDragStart?: (e: React.PointerEvent<HTMLElement>) => void; // sin él, la fila no se puede mover
-  onDragKey: (e: React.KeyboardEvent<HTMLElement>) => void;
+  inFolder: boolean;
+  movable: boolean; // se puede arrastrar
+  actions: RowActions;
 };
 
-function TrackRow({
+// memo: si no cambia ninguna de sus props, React se salta la fila entera
+const TrackRow = memo(function TrackRow({
   track,
+  index,
   duplicate,
   selected,
   selecting,
-  onSelect,
   isCurrent,
   isPlaying,
-  onPlay,
-  onDelete,
-  onRemoveHere,
-  onDragStart,
-  onDragKey,
+  inFolder,
+  movable,
+  actions,
 }: RowProps) {
   const t = useT();
   const r = useRuby();
@@ -621,17 +673,17 @@ function TrackRow({
   const titleRef = useRef<HTMLInputElement>(null);
 
   function remove() {
-    onDelete();
+    actions.forget(track.id);
     startTransition(() => deleteTrack(track.id));
   }
 
   return (
     <li className={`group relative flex items-center gap-3.5 rounded-md py-2 ${pending ? "opacity-40" : ""}`}>
       {/* Asa para arrastrar, en el margen izquierdo: no le quita sitio a nada. touch-none: con el dedo, arrastra y no hace scroll */}
-      {onDragStart && (
+      {movable && (
         <button
-          onPointerDown={onDragStart}
-          onKeyDown={onDragKey}
+          onPointerDown={(e) => actions.dragStart(e, index)}
+          onKeyDown={(e) => actions.dragKey(e, index)}
           className="drag-handle absolute inset-y-0 -left-5 flex w-5 cursor-grab touch-none items-center text-neutral-600 opacity-0 group-hover:opacity-100 hover:text-neutral-300 focus-visible:opacity-100"
           aria-label={t.library.move(track.title)}
           title={t.library.moveHint}
@@ -645,13 +697,13 @@ function TrackRow({
         <input
           type="checkbox"
           checked={selected}
-          onChange={(e) => onSelect(e.target.checked)}
+          onChange={(e) => actions.select(track.id, e.target.checked)}
           aria-label={t.library.choose(track.title)}
         />
       )}
       {/* La portada es el botón de reproducir */}
       <button
-        onClick={onPlay}
+        onClick={() => actions.play(track)}
         className="relative h-11 w-11 shrink-0"
         aria-label={isPlaying ? t.library.pause(track.title) : t.library.listen(track.title)}
       >
@@ -712,16 +764,16 @@ function TrackRow({
             {/* Queda elegida y sale la barra con las carpetas; se pueden marcar más antes de añadirlas */}
             <MenuItem
               onClick={() => {
-                onSelect(true);
+                actions.select(track.id, true);
                 close();
               }}
             >
               {r(t.library.addToFolder)}
             </MenuItem>
-            {onRemoveHere && (
+            {inFolder && (
               <MenuItem
                 onClick={() => {
-                  onRemoveHere();
+                  actions.removeHere(track.id);
                   close();
                 }}
               >
@@ -750,7 +802,7 @@ function TrackRow({
       <span className="w-10 text-right text-[0.8125rem] tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
     </li>
   );
-}
+});
 
 // Opción de menú que borra algo, en dos pasos: "borrar" → "¿borrar? sí / no". Al cerrar el menú se olvida.
 type ConfirmProps = { label: string; question: string; hint?: string; onConfirm: () => void };

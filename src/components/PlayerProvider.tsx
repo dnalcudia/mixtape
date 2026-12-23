@@ -5,12 +5,15 @@
 // Context de React: cualquier componente dentro de <PlayerProvider> puede leer y controlar
 // el reproductor con usePlayer(), sin tener que pasar props de padre a hijo.
 
-import { createContext, use, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, use, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { levelGain } from "@/lib/playbackLevel";
+import { syncOrder, syncShuffled } from "@/lib/playQueue";
 import Cover, { coverSrc } from "./Cover";
 import NowPlaying from "./NowPlaying";
 import Player from "./Player";
+import { setPlaybackTime } from "./playbackTime";
 import ScrollButton from "./ScrollButton";
+import { useStableHandlers } from "./useStableHandlers";
 import Waves from "./Waves";
 
 // Lo mínimo que necesita el reproductor de cada canción
@@ -29,7 +32,10 @@ type PlayerContextValue = {
   currentId: string | null;
   playing: boolean;
   shuffleOn: boolean;
-  startQueue: (list: PlayerTrack[], first: PlayerTrack | null, shuffled: boolean) => void;
+  // De qué lista salió la cola ("folder:3", "loose"); null = de una búsqueda, que no se sigue
+  source: string | null;
+  startQueue: (list: PlayerTrack[], first: PlayerTrack | null, shuffled: boolean, source: string | null) => void;
+  syncQueue: (list: PlayerTrack[]) => void;
   toggle: () => void;
   removeTrack: (id: string) => void;
 };
@@ -127,7 +133,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   const [order, setOrder] = useState<PlayerTrack[]>([]); // la misma cola en el orden de la lista
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [time, setTime] = useState(0);
+  const [source, setSource] = useState<string | null>(null);
   const [shuffleOn, setShuffleOn] = useState(false);
   const crossfade = useSyncExternalStore(subscribeCrossfade, readCrossfade, () => 6);
   const volume = useSyncExternalStore(subscribeVolume, readVolume, () => 1);
@@ -217,7 +223,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     levelsRef.current[to].gain.value = levelGain(track.loudness);
     activeRef.current = to; // desde ya, "la que suena" es la nueva (la barra muestra su tiempo)
     setCurrentId(track.id);
-    setTime(0);
+    setPlaybackTime(0);
     incoming.play().catch(() => setPlaying(false));
 
     const now = context.currentTime;
@@ -241,17 +247,23 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   // Fundido corto al cambiar a mano (si está activado y algo suena)
   const manualFade = () => (crossfade > 0 && playing ? QUICK_FADE : 0);
 
-  // Cola nueva a partir de una lista. Se guarda una copia: si la lista cambia después
-  // (buscas otra cosa, cambias de página), la cola no cambia. Con aleatorio, la primera
-  // es la elegida (o una al azar) y el resto va barajado.
-  function startQueue(list: PlayerTrack[], first: PlayerTrack | null, shuffled: boolean) {
+  // Cola nueva a partir de una lista. Con aleatorio, la primera es la elegida (o una al azar) y el resto va barajado.
+  function startQueue(list: PlayerTrack[], first: PlayerTrack | null, shuffled: boolean, from: string | null) {
     if (list.length === 0) return;
     const mixed = shuffle(list);
     const start = first ?? (shuffled ? mixed[0] : list[0]);
     setOrder(list);
     setQueue(shuffled ? [start, ...mixed.filter((t) => t.id !== start.id)] : list);
     setShuffleOn(shuffled);
+    setSource(from);
     load(start, manualFade());
+  }
+
+  // La lista de la que salió la cola cambió (se movió una canción, entró otra…): la cola la sigue, sin cortar la que suena.
+  function syncQueue(list: PlayerTrack[]) {
+    const newOrder = syncOrder(order, list, currentId);
+    setOrder(newOrder);
+    setQueue(shuffleOn ? syncShuffled(queue, newOrder) : newOrder);
   }
 
   function toggle() {
@@ -268,6 +280,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     setView("bar");
     setCurrentId(null);
     setQueue([]);
+    setSource(null);
     const context = audioContextRef.current;
     const audio = activeAudio();
     if (!context || !audio || audio.paused) {
@@ -308,7 +321,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   // En canciones cortas el fundido se limita a un tercio; si saltaste casi al final, a lo que queda.
   function onTimeUpdate(audio: HTMLAudioElement) {
     if (audio !== activeAudio()) return; // la que está saliendo no cuenta
-    setTime(audio.currentTime);
+    setPlaybackTime(audio.currentTime);
     const remaining = audio.duration - audio.currentTime;
     const fade = Math.min(crossfade, audio.duration / 3, Math.max(remaining, 0.3)); // nunca más largo que lo que queda
     if (fade > 0 && !fadeTimerRef.current && remaining <= fade && queue[index + 1]) next(fade);
@@ -431,12 +444,19 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     return () => observer.disconnect();
   }, [current, playing]);
 
+  // Lo que ve el resto de la app. Solo cambia de verdad al cambiar de canción, pausar o barajar: useMemo devuelve el mismo
+  // objeto mientras tanto, y así mover el volumen o abrir "sonando" no repinta la biblioteca.
+  const actions = useStableHandlers({ startQueue, syncQueue, toggle, removeTrack });
+  const context = useMemo(
+    () => ({ currentId, playing, shuffleOn, source, ...actions }),
+    [currentId, playing, shuffleOn, source, actions],
+  );
+
   // Lo que comparten la barra y la pantalla "sonando"
   const controls = {
     title: current?.title ?? "",
     artist: current?.artist ?? "",
     playing,
-    time,
     duration: current?.duration ?? 0,
     shuffle: shuffleOn,
     volume: level,
@@ -453,7 +473,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   };
 
   return (
-    <PlayerContext value={{ currentId, playing, shuffleOn, startQueue, toggle, removeTrack }}>
+    <PlayerContext value={context}>
       {/* Con el reproductor abierto se deja hueco abajo para que no tape el final de la página */}
       <Waves analyser={analyserRef} playing={playing} hue={hue} focus={expanded} beatRef={bigCoverRef} />
       {/* relative + z-10: el contenido queda por encima de las ondas */}
