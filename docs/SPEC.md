@@ -290,5 +290,10 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      Las casillas solo se ven al elegir canciones.
    - **Ondas con ritmo** (`lib/beat.ts`, con tests): el bombo lanza una ola del centro a los lados, la caja abre las cintas y
      los platillos sueltan chispas. El dibujo crece en las partes intensas de la canción y se encoge en las tranquilas.
+19. **Pantalla "sonando"**: al pulsar la portada o el título en la barra de reproducción.
+   - Portada grande, título, artista, progreso, controles, volumen y cuál es la siguiente. Nada más.
+   - La portada viaja desde la barra y vuelve a ella; la página se desvanece sin desmontarse (búsqueda y posición se conservan)
+     y las ondas suben al centro y crecen. La portada late un poco con el bombo.
+   - Se cierra con "← volver" o Escape. Con "reducir movimiento", sin animaciones.
    - **Exportar**: nombre, portadas, desde, destino y "exportar →". Formato, orden y volumen, en "opciones"; la lista, en
      "elegir canciones".

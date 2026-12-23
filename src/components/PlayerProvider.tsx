@@ -8,6 +8,7 @@
 import { createContext, use, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { levelGain } from "@/lib/playbackLevel";
 import Cover, { coverSrc } from "./Cover";
+import NowPlaying from "./NowPlaying";
 import Player from "./Player";
 import ScrollButton from "./ScrollButton";
 import Waves from "./Waves";
@@ -133,6 +134,11 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   const [muted, setMuted] = useState(false); // silencio: no se guarda, al volver a la app suena
   const level = muted ? 0 : volume; // lo que de verdad suena
   const levelRef = useRef(level); // para montar el circuito con el nivel actual
+  // Pantalla "sonando". "closing": la portada vuelve a la barra mientras la página ya reaparece detrás
+  const [view, setView] = useState<"bar" | "open" | "closing">("bar");
+  const barRef = useRef<HTMLDivElement>(null);
+  const bigCoverRef = useRef<HTMLDivElement>(null);
+  const expanded = view === "open";
   const current = queue.find((t) => t.id === currentId) ?? null;
   const index = queue.findIndex((t) => t.id === currentId);
 
@@ -259,6 +265,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   // Cerrar con ×: la barra se va al momento y la música baja hasta 0 en CLOSE_FADE segundos antes de pararse.
   function close() {
     finishFade();
+    setView("bar");
     setCurrentId(null);
     setQueue([]);
     const context = audioContextRef.current;
@@ -424,13 +431,38 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     return () => observer.disconnect();
   }, [current, playing]);
 
+  // Lo que comparten la barra y la pantalla "sonando"
+  const controls = {
+    title: current?.title ?? "",
+    artist: current?.artist ?? "",
+    playing,
+    time,
+    duration: current?.duration ?? 0,
+    shuffle: shuffleOn,
+    volume: level,
+    onVolume: changeVolume,
+    onMute: () => (level > 0 ? setMuted(true) : changeVolume(volume > 0 ? volume : 0.5)),
+    onToggle: toggle,
+    onNext: () => next(),
+    onPrevious: previous,
+    onShuffle: toggleShuffle,
+    onSeek: (seconds: number) => {
+      const audio = activeAudio();
+      if (audio) audio.currentTime = seconds;
+    },
+  };
+
   return (
     <PlayerContext value={{ currentId, playing, shuffleOn, startQueue, toggle, removeTrack }}>
       {/* Con el reproductor abierto se deja hueco abajo para que no tape el final de la página */}
-      <Waves analyser={analyserRef} playing={playing} hue={hue} />
+      <Waves analyser={analyserRef} playing={playing} hue={hue} focus={expanded} beatRef={bigCoverRef} />
       {/* relative + z-10: el contenido queda por encima de las ondas */}
       {/* waves-on: halo oscuro alrededor del texto mientras suenan las ondas, para que se siga leyendo */}
-      <div className={`relative z-10 flex flex-1 flex-col ${current ? "pb-24" : ""} ${playing ? "waves-on" : ""}`}>
+      {/* Con "sonando" abierta, la página se desvanece (sin desmontarse: al volver está como la dejaste) y quedan las ondas */}
+      <div
+        inert={expanded}
+        className={`relative z-10 flex flex-1 flex-col transition-opacity duration-300 ${current ? "pb-24" : ""} ${playing ? "waves-on" : ""} ${expanded ? "opacity-0" : ""}`}
+      >
         {children}
       </div>
 
@@ -450,35 +482,40 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
         />
       ))}
 
-      <ScrollButton raised={current !== null} />
+      {!expanded && <ScrollButton raised={current !== null} />}
 
       {current && (
-        <Player
-          cover={<Cover id={current.id} has={current.cover} className="h-11 w-11 rounded" />}
-          title={current.title}
-          artist={current.artist}
-          playing={playing}
-          time={time}
-          duration={current.duration ?? 0}
-          position={index + 1}
-          queueLength={queue.length}
-          shuffle={shuffleOn}
-          crossfade={crossfade}
-          crossfadeOptions={CROSSFADE_OPTIONS}
-          onCrossfade={saveCrossfade}
-          volume={level}
-          onVolume={changeVolume}
-          onMute={() => (level > 0 ? setMuted(true) : changeVolume(volume > 0 ? volume : 0.5))}
-          onToggle={toggle}
-          onNext={() => next()}
-          onPrevious={previous}
-          onShuffle={toggleShuffle}
-          onSeek={(seconds) => {
-            const audio = activeAudio();
-            if (audio) audio.currentTime = seconds;
-          }}
-          onClose={close}
-        />
+        <>
+          <Player
+            {...controls}
+            ref={barRef}
+            cover={
+              <span data-bar-cover className={`block ${view === "bar" ? "" : "opacity-0"}`}>
+                <Cover id={current.id} has={current.cover} className="h-11 w-11 rounded" />
+              </span>
+            }
+            hidden={expanded}
+            onExpand={() => setView("open")}
+            position={index + 1}
+            queueLength={queue.length}
+            crossfade={crossfade}
+            crossfadeOptions={CROSSFADE_OPTIONS}
+            onCrossfade={saveCrossfade}
+            onClose={close}
+          />
+          {view !== "bar" && (
+            <NowPlaying
+              {...controls}
+              track={current}
+              next={queue[index + 1] ?? null}
+              closing={view === "closing"}
+              barRef={barRef}
+              coverRef={bigCoverRef}
+              onClose={() => setView("closing")}
+              onClosed={() => setView("bar")}
+            />
+          )}
+        </>
       )}
     </PlayerContext>
   );

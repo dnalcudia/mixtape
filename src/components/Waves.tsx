@@ -20,6 +20,8 @@ type Props = {
   analyser: React.RefObject<AnalyserNode | null>;
   playing: boolean;
   hue: number | null; // tono de la portada; null = gris
+  focus: boolean; // pantalla "sonando": las ondas suben al centro y crecen
+  beatRef: React.RefObject<HTMLElement | null>; // la portada grande, que late con el bombo
 };
 
 type Band = { from: number; to: number }; // en Hz
@@ -40,19 +42,21 @@ const RIBBONS = [
   { band: "high", y: 0.8, lines: 10, spread: 0.055, waves: 4.2, speed: 1.8, width: 0.9, hueShift: -12 },
 ] as const;
 
-export default function Waves({ analyser, playing, hue }: Props) {
+export default function Waves({ analyser, playing, hue, focus, beatRef }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // Lo que cambia en cada fotograma se guarda en refs: cambiarlo no debe repintar React,
   // solo el canvas (React no se entera de nada de esto, va por su cuenta).
   const playingRef = useRef(playing);
   const colorRef = useRef(hue);
+  const focusRef = useRef(focus);
   const startRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     playingRef.current = playing;
     colorRef.current = hue;
+    focusRef.current = focus;
     if (playing) startRef.current(); // vuelve a arrancar la animación si estaba parada
-  }, [playing, hue]);
+  }, [playing, hue, focus]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -68,6 +72,7 @@ export default function Waves({ analyser, playing, hue }: Props) {
     let saturation = colorRef.current === null ? 0 : 80;
     let pulse = 0; // brillo extra tras un golpe de bombo
     let fan = 0; // cuánto se abren las cintas tras una caja
+    let stage = focusRef.current ? 1 : 0; // paso de fondo (0) a protagonista (1)
     let mood = 0.5; // parte tranquila (0) o intensa (1) de la canción
     const energy = { bass: 0, mid: 0, high: 0 };
     const range = { bass: createRange(), mid: createRange(), high: createRange(), all: createRange() };
@@ -107,7 +112,7 @@ export default function Waves({ analyser, playing, hue }: Props) {
         const u = 0.12 + Math.random() * 0.76;
         sparks.push({
           x: u * window.innerWidth,
-          y: window.innerHeight * (ribbon.y + (Math.random() - 0.5) * ribbon.spread),
+          y: window.innerHeight * (ribbon.y - stage * 0.19 + (Math.random() - 0.5) * ribbon.spread),
           vx: (Math.random() - 0.5) * 30,
           vy: -(40 + Math.random() * 90) * (0.6 + strength * 0.6),
           age: 0,
@@ -162,6 +167,8 @@ export default function Waves({ analyser, playing, hue }: Props) {
       level += ((isPlaying ? 1 : 0) - level) * (isPlaying ? 0.04 : 0.03);
       pulse *= Math.exp(-dt / 0.16);
       fan *= Math.exp(-dt / 0.3);
+      stage += ((focusRef.current ? 1 : 0) - stage) * approach(dt, 0.25);
+      if (beatRef.current) beatRef.current.style.scale = String(1 + pulse * level * 0.018);
       ripples = ripples.map((w) => ({ ...w, age: w.age + dt })).filter((w) => w.age < 1.1);
       // Paso de tono al cambiar de canción, por el camino más corto en el círculo de color
       const target = colorRef.current;
@@ -184,9 +191,9 @@ export default function Waves({ analyser, playing, hue }: Props) {
         ctx!.globalCompositeOperation = "lighter"; // las líneas que se cruzan suman luz
         for (const ribbon of RIBBONS) {
           const e = energy[ribbon.band];
-          const amplitude = height * ribbon.spread * (0.2 + e * 1.1) * (0.6 + mood * 0.8) * (1 + pulse * 0.35);
-          const center = height * ribbon.y;
-          const alpha = level * (0.05 + mood * 0.04 + e * 0.13 + pulse * 0.12);
+          const amplitude = height * ribbon.spread * (0.2 + e * 1.1) * (0.6 + mood * 0.8) * (1 + pulse * 0.35) * (1 + stage * 0.5);
+          const center = height * (ribbon.y + (0.42 + (ribbon.y - 0.7) * 0.9 - ribbon.y) * stage);
+          const alpha = level * (0.05 + mood * 0.04 + e * 0.13 + pulse * 0.12) * (1 + stage * 0.5);
           // Degradado horizontal: transparente en los bordes, donde las líneas se juntan y sumarían demasiada luz
           const color = (a: number) => `hsla(${tone + ribbon.hueShift}, ${saturation}%, ${62 + pulse * 20}%, ${a})`;
           const gradient = ctx!.createLinearGradient(0, 0, width, 0);
@@ -265,7 +272,7 @@ export default function Waves({ analyser, playing, hue }: Props) {
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", resize);
     };
-  }, [analyser]);
+  }, [analyser, beatRef]);
 
   return <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 h-full w-full" aria-hidden />;
 }
