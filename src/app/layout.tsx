@@ -5,6 +5,7 @@ import "./globals.css";
 import LibraryRefresh from "@/components/LibraryRefresh";
 import Nav from "@/components/Nav";
 import PlayerProvider from "@/components/PlayerProvider";
+import SearchShortcut from "@/components/SearchShortcut";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import { getFurigana, getLocale } from "@/i18n/server";
 
@@ -47,6 +48,7 @@ async function LocalizedApp({ children }: { children: React.ReactNode }) {
       {/* El reproductor envuelve toda la app: sigue sonando al cambiar de página (y de idioma) */}
       <PlayerProvider>
         <LibraryRefresh />
+        <SearchShortcut />
         <Nav />
         {children}
       </PlayerProvider>

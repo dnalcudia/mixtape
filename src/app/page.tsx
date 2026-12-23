@@ -1,20 +1,21 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
+import { listPlaylists, listTracks } from "@/lib/db";
 import { checkTools } from "@/lib/tools";
 import { getRuby, getT } from "@/i18n/server";
 import UrlPreview from "@/components/UrlPreview";
-import DownloadQueue from "@/components/DownloadQueue";
 import Slide from "@/components/Slide";
 
-// Esta página es un Server Component. Dentro usa Client Components (UrlPreview, DownloadQueue):
+// Esta página es un Server Component. Dentro usa Client Components (UrlPreview):
 // el servidor envía su HTML inicial y luego el navegador los "hidrata" para que respondan.
 export default function Home() {
   return (
     <Slide>
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-12 px-6 pb-20 text-sm">
-        <UrlPreview />
-        <DownloadQueue />
+        <Suspense fallback={null}>
+          <Search />
+        </Suspense>
 
         <footer className="mt-auto text-xs text-neutral-600">
           {/* Parte dinámica: se calcula en cada visita. Mientras tanto se muestra el fallback. */}
@@ -24,6 +25,18 @@ export default function Home() {
         </footer>
       </main>
     </Slide>
+  );
+}
+
+// El buscador recibe qué canciones tienes, para avisar en los resultados. Al terminar una descarga, LibraryRefresh pide
+// la página otra vez y esta lista llega al día.
+async function Search() {
+  await connection();
+  return (
+    <UrlPreview
+      library={listTracks().map(({ id, title, artist }) => ({ id, title, artist }))}
+      folders={listPlaylists().map(({ id, name }) => ({ id, name }))}
+    />
   );
 }
 

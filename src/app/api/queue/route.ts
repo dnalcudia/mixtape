@@ -1,5 +1,7 @@
 // POST /api/queue   → añade canciones a la cola de descargas
-// DELETE /api/queue → limpia de la lista las terminadas
+// PATCH /api/queue  → { retry: id }: vuelve a intentar una que falló
+// DELETE /api/queue → limpia de la lista las terminadas; con ?id=…, cancela esa
+import { playlistExists } from "@/lib/db";
 import { queue } from "@/lib/queue";
 import type { ApiError, QueueJob, Track } from "@/lib/types";
 
@@ -40,11 +42,24 @@ export async function POST(request: Request) {
     });
   }
 
-  queue.add(tracks, parsePlaylist(body.playlist));
+  // Carpeta elegida en el buscador. Si ya no existe, quedan sueltas
+  const folder = Number.isInteger(body.folder) && playlistExists(body.folder) ? { folderId: body.folder } : undefined;
+  queue.add(tracks, parsePlaylist(body.playlist) ?? folder);
   return Response.json(queue.snapshot() satisfies QueueJob[]);
 }
 
-export async function DELETE() {
-  queue.clearFinished();
+export async function PATCH(request: Request) {
+  const id = (await request.json().catch(() => null))?.retry;
+  if (typeof id !== "string" || !YOUTUBE_ID.test(id)) {
+    return Response.json({ error: "invalidRequest" } satisfies ApiError, { status: 400 });
+  }
+  queue.retry(id);
+  return Response.json(queue.snapshot() satisfies QueueJob[]);
+}
+
+export async function DELETE(request: Request) {
+  const id = new URL(request.url).searchParams.get("id");
+  if (id === null) queue.clearFinished();
+  else if (YOUTUBE_ID.test(id)) queue.cancel(id);
   return Response.json(queue.snapshot() satisfies QueueJob[]);
 }

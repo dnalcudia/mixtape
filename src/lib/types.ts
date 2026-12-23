@@ -8,6 +8,7 @@ export type Track = {
   originalTitle: string; // título tal cual viene de YouTube
   artist: string;
   duration: number | null; // en segundos
+  cover?: string; // dirección de la portada (o la miniatura del vídeo), solo para enseñarla en los resultados
   source?: "youtube-music"; // canción de YouTube Music (audio oficial del disco), no un vídeo
 };
 

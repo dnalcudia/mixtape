@@ -36,3 +36,25 @@ export function usePlaybackSecond(): number {
     () => 0,
   );
 }
+
+// Cuánto lleva el avance del buscador (0–1). Aparte del anterior por lo mismo: solo se repinta su línea.
+let previewProgress = 0;
+const previewListeners = new Set<() => void>();
+
+function subscribePreview(listener: () => void) {
+  previewListeners.add(listener);
+  return () => previewListeners.delete(listener);
+}
+
+export function setPreviewProgress(progress: number) {
+  previewProgress = progress;
+  previewListeners.forEach((listener) => listener());
+}
+
+export function usePreviewProgress(): number {
+  return useSyncExternalStore(
+    subscribePreview,
+    () => previewProgress,
+    () => 0,
+  );
+}

@@ -160,7 +160,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      Se usa la misma API interna que usa yt-dlp (`music.youtube.com/youtubei/v1/search`, filtro "Canciones"):
      ~0.6 s y trae título, artistas, álbum y duración. yt-dlp también llega a esa lista, pero sin artista ni duración.
    - Solo cuentan las canciones **que encajan con lo buscado**: todas las palabras de la búsqueda aparecen en el
-     título o en los artistas (sin acentos ni mayúsculas). Se descartan karaoke, instrumental, cover, 8D, slowed,
+     título o en los artistas (sin acentos ni mayúsculas; con erratas, ver fase 21). Se descartan karaoke, instrumental, cover, 8D, slowed,
      sped up y nightcore, salvo que la búsqueda pida alguna de esas versiones. Hasta 20, llegan juntas y se
      ven de 10 en 10 ("página 1 de 2").
      - Buscar una canción ("bad bunny tití me preguntó"): sale su versión de YouTube Music.
@@ -305,3 +305,27 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Al cambiar de canción, la portada nueva aparece sobre la anterior lo que dura el fundido del audio (mínimo 0,45 s).
    - Modo reposo: 4 s sonando sin tocar nada y quedan la portada, en el centro, y las ondas. Cualquier gesto lo termina;
      al cambiar de canción vuelve todo un momento. En pausa no hay reposo.
+21. **Buscador**:
+   - Resultados con portada (la da YouTube Music; en vídeos y playlists, la miniatura) y a plena luz. La imagen la pide el
+     navegador a Google, sin decirle desde qué página.
+   - "↓" en cada fila descarga solo esa; las casillas quedan para elegir varias.
+   - "ya la tienes" si está en la biblioteca: el mismo vídeo, o mismo título (sin contar invitados) y algún artista en común
+     (`owned.ts`). Un remix o un directo cuentan como otra canción. Se puede descargar igual si no es el mismo vídeo.
+   - Erratas: si no hay nada escrito tal cual, se perdona una letra por palabra (dos en las de 8 o más; ninguna en las de
+     menos de 4). Vale para YouTube Music, la biblioteca y exportar.
+   - "/" lleva al buscador de la pantalla. La búsqueda se conserva al cambiar de pantalla (lo hace Next).
+22. **Proceso de descarga** (encontrar, confirmar, guardar):
+   - Fila con un gesto principal y uno secundario: portada o título = escuchar; ↓ = descargar. En el sitio de ↓ se ve lo que
+     pasa: × cancela, ✓ guardada, ↻ reintenta. "elegir varias" enseña las casillas; editar el nombre y abrir en YouTube, en "⋯".
+   - **Escuchar antes**: avance oficial de 30 s de Apple (`preview.ts`), solo si coinciden título, artista y duración (±4 s).
+     Se envían título y artista a Apple al pulsar, nunca antes. Entra y sale con fundidos
+     (0,9 s al empezar, 0,5 s al pararlo, 2,5 s al final), cruzados con lo que sonaba, que vuelve al terminar.
+     Descartado: el audio de YouTube (9 s: obliga a esperar) y su reproductor incrustado (bloqueado en 3 de 5 canciones).
+   - **"guardar en: …"**: la carpeta de destino, recordada en localStorage; se puede crear una ahí mismo. Una playlist sigue
+     yendo a su propia carpeta. Si la carpeta se borra a mitad, la canción queda suelta.
+   - **Cola en la navegación**: cuántas quedan, en toda la app; al pulsar, la lista con cancelar y reintentar. Cancelar para
+     yt-dlp y borra lo descargado a medias.
+   - Al abrir: cursor en el campo (si no suena nada) y las 6 últimas búsquedas, guardadas solo en el navegador. Sin ninguna
+     (la primera vez), una frase y tres líneas de qué se puede hacer.
+   - "mixtape" lleva al inicio, y herramientas tiene "← descargar".
+   - Teclado: ↑ ↓ por los resultados, espacio escucha, Enter descarga.
