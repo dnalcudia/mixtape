@@ -10,6 +10,7 @@ import type { StoredTrack } from "./db";
 import { EXPORT_DIR } from "./paths";
 import type { ErrorCode } from "@/i18n/dictionaries";
 import { loudnormFilter, safeFileName, trackFileNames, type ExportFormat } from "./exportFormat";
+import { coverFile } from "./covers";
 import { friendlyToolError } from "./friendlyError";
 import { orderedPool } from "./orderedPool";
 
@@ -83,6 +84,7 @@ async function convert(
   format: ExportFormat,
   filter: string | null,
   tags: Tags,
+  cover: string | null, // archivo JPEG
   signal?: AbortSignal,
 ): Promise<void> {
   const codec =
@@ -93,7 +95,9 @@ async function convert(
   const args = [
     "-hide_banner", "-nostats", "-y",
     "-i", input,
-    "-vn", // solo audio
+    // La portada es una segunda entrada: va dentro del archivo como una "pista de vídeo" de una sola imagen,
+    // marcada como carátula (attached_pic)
+    ...(cover ? ["-i", cover, "-map", "0:a:0", "-map", "1:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic"] : ["-vn"]),
     "-map_metadata", "-1", // descarta las etiquetas de YouTube; ponemos las nuestras
     ...(filter ? ["-af", filter] : []),
     "-ar", "44100", // loudnorm sube a 192 kHz internamente: volvemos al estándar de CD
@@ -183,6 +187,7 @@ export async function runExport(opts: ExportOptions, emit: (e: ExportEvent) => v
           format,
           opts.normalize ? loudnormFilter(track.loudness) : null,
           { title: track.title, artist: track.artist, album: opts.name, track: `${i + 1}/${total}` },
+          await coverFor(track),
           signal,
         );
         return { file, fileName };
@@ -219,6 +224,16 @@ export async function runExport(opts: ExportOptions, emit: (e: ExportEvent) => v
     for (const name of written) await rm(path.join(folder, `._${name}`), { force: true }).catch(() => {});
   }
   emit({ type: "done", total: tracks.length - failed.length, folder, failed });
+}
+
+// Portada de la canción, si la tiene y el archivo sigue ahí (sin ella se exporta igual)
+async function coverFor(track: StoredTrack): Promise<string | null> {
+  if (!track.cover) return null;
+  const file = coverFile(track.id, "large");
+  return access(file).then(
+    () => file,
+    () => null,
+  );
 }
 
 // Con streams y no con copyFile, para poder cancelar a mitad de una canción.

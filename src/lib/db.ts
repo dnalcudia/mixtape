@@ -18,6 +18,9 @@ export type StoredTrack = {
   musicalKey: string | null;
   keyStrength: number | null;
   bpm: number | null;
+  // Fase 18: ¿tiene portada en data/covers? null = sin buscar. coverHue = su color (tono 0–359), null = sin color
+  cover: boolean | null;
+  coverHue: number | null;
 };
 
 // En desarrollo, Next recarga los módulos al guardar. Guardamos la conexión en globalThis
@@ -66,6 +69,8 @@ function open(): Database.Database {
   if (!columns.has("musical_key")) db.exec("ALTER TABLE tracks ADD COLUMN musical_key TEXT"); // "8A"
   if (!columns.has("key_strength")) db.exec("ALTER TABLE tracks ADD COLUMN key_strength REAL");
   if (!columns.has("bpm")) db.exec("ALTER TABLE tracks ADD COLUMN bpm REAL");
+  if (!columns.has("cover")) db.exec("ALTER TABLE tracks ADD COLUMN cover INTEGER"); // 1 = guardada, 0 = no hay
+  if (!columns.has("cover_hue")) db.exec("ALTER TABLE tracks ADD COLUMN cover_hue INTEGER");
   return db;
 }
 
@@ -75,7 +80,7 @@ export function hasTrack(id: string): boolean {
   return db.prepare("SELECT 1 FROM tracks WHERE id = ?").get(id) !== undefined;
 }
 
-export function saveTrack(track: Omit<StoredTrack, "createdAt" | "musicalKey" | "keyStrength" | "bpm">): void {
+export function saveTrack(track: Omit<StoredTrack, "createdAt" | "musicalKey" | "keyStrength" | "bpm" | "cover" | "coverHue">): void {
   db.prepare(
     // "Upsert": si ya existe, se actualiza. (INSERT OR REPLACE borraría la fila y, con el borrado
     // en cascada, la canción desaparecería de todas sus carpetas.)
@@ -102,6 +107,8 @@ type TrackRow = {
   musical_key: string | null;
   key_strength: number | null;
   bpm: number | null;
+  cover: number | null;
+  cover_hue: number | null;
 };
 
 function fromRow(row: TrackRow): StoredTrack {
@@ -118,6 +125,8 @@ function fromRow(row: TrackRow): StoredTrack {
     musicalKey: row.musical_key,
     keyStrength: row.key_strength,
     bpm: row.bpm,
+    cover: row.cover === null ? null : row.cover === 1,
+    coverHue: row.cover_hue,
   };
 }
 
@@ -133,7 +142,16 @@ export function getTrack(id: string): StoredTrack | null {
 }
 
 export function updateTrackInfo(id: string, title: string, artist: string): void {
-  db.prepare("UPDATE tracks SET title = ?, artist = ? WHERE id = ?").run(title, artist, id);
+  // Con otro título quizá sí aparezca la portada que no se encontró: se vuelve a buscar
+  db.prepare("UPDATE tracks SET title = ?, artist = ?, cover = NULLIF(cover, 0) WHERE id = ?").run(title, artist, id);
+}
+
+export function saveTrackCover(id: string, found: boolean, hue: number | null): void {
+  db.prepare("UPDATE tracks SET cover = ?, cover_hue = ? WHERE id = ?").run(found ? 1 : 0, hue, id);
+}
+
+export function tracksWithoutCover(): StoredTrack[] {
+  return (db.prepare("SELECT * FROM tracks WHERE cover IS NULL ORDER BY created_at DESC").all() as TrackRow[]).map(fromRow);
 }
 
 export function saveTrackKey(id: string, key: string, strength: number, bpm: number): void {

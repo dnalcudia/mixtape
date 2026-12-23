@@ -22,6 +22,9 @@ import SelectionBar from "./SelectionBar";
 import SortControl from "./SortControl";
 import KeyAnalyzer from "./KeyAnalyzer";
 import KeyBadge from "./KeyBadge";
+import Cover from "./Cover";
+import CoverFinder from "./CoverFinder";
+import Menu, { MenuInfo, MenuItem } from "./Menu";
 import { saveSort, useSort } from "./useSort";
 import { useDragSort } from "./useDragSort";
 import { useLocale, useRuby, useT } from "@/i18n/I18nProvider";
@@ -42,8 +45,9 @@ export type LibraryTrack = {
   musicalKey: string | null; // código Camelot ("8A"); null = sin analizar
   keyStrength: number | null; // confianza del análisis, 0–1
   bpm: number | null;
+  cover: boolean | null; // null = sin buscar todavía
+  coverHue: number | null;
 };
-
 
 function formatDuration(seconds: number | null): string {
   if (seconds == null) return "–";
@@ -74,10 +78,6 @@ function setLooseCollapsed(collapsed: boolean) {
   localStorage.setItem(LOOSE_KEY, collapsed ? "1" : "0");
   looseListeners.forEach((listener) => listener());
 }
-
-// Datos técnicos de cada fila (LUFS, MB): ocultos hasta pasar el ratón o llevar el foco a la fila.
-// hidden (y no opacity-0) para que ocultos no ocupen sitio: ese hueco es del título. En ventana estrecha no salen.
-const TECH_DETAIL = "hidden sm:group-hover:block sm:group-focus-within:block";
 
 export type LibraryFolder = {
   id: number;
@@ -111,7 +111,6 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
   const looseRef = useRef<HTMLDivElement>(null);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderId, setNewFolderId] = useState<number | null>(null);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const looseCollapsed = useSyncExternalStore(
     subscribeLoose,
     () => localStorage.getItem(LOOSE_KEY) === "1", // en el navegador
@@ -127,7 +126,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
   const [folderIds, setFolderIds] = useOptimistic(folder?.trackIds ?? []);
   const [, startReorder] = useTransition();
   const [moved, setMoved] = useState(""); // aviso para lectores de pantalla
-  const [confirmingOrder, setConfirmingOrder] = useState(false);
+  const [choosing, setChoosing] = useState(false); // "elegir canciones": se ven las casillas
   // Canciones que no están en ninguna carpeta
   const inSomeFolder = new Set(folders.flatMap((f) => f.trackIds));
   const loose = tracks.filter((t) => !inSomeFolder.has(t.id));
@@ -169,6 +168,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
   const totalDuration = visible.reduce((sum, t) => sum + (t.duration ?? 0), 0);
   const totalSize = visible.reduce((sum, t) => sum + t.size, 0);
   const selected = visible.filter((t) => selectedIds.has(t.id)).map((t) => t.id);
+  const selecting = choosing || selected.length > 0;
   const allSelected = visible.length > 0 && selected.length === visible.length;
   // Solo la lista de sueltas (en la raíz, sin buscar) se puede plegar
   const collapsed = showFolders && looseCollapsed;
@@ -244,6 +244,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
   }
 
   function clearSelection() {
+    setChoosing(false);
     setSelectedIds(new Set());
   }
 
@@ -268,7 +269,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
     const ids = selected;
     startTransition(async () => {
       await removeFromPlaylist(folder.id, ids);
-      setSelectedIds(new Set());
+      clearSelection();
     });
   }
 
@@ -280,7 +281,6 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
     });
   }
 
-  // Borrar carpeta en dos pasos dentro de la página: "borrar carpeta" → "¿seguro? sí / no"
   function removeFolder() {
     if (!folder) return;
     startTransition(async () => {
@@ -301,14 +301,57 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
     );
   }
 
+  // Piezas que cambian de sitio según se esté en la raíz o dentro de una carpeta
+  const summary = (
+    <p className="tabular-nums text-neutral-500">
+      {r(t.common.songs(visible.length))} · {r(formatTotal(totalDuration, t))}
+    </p>
+  );
+  const searchField = (placeholder: string, className: string) => (
+    <input
+      type="search"
+      value={query}
+      onChange={(e) => setQuery(e.target.value)}
+      placeholder={placeholder}
+      data-own-focus
+      className={`bg-transparent outline-none placeholder:text-neutral-600 ${className}`}
+      aria-label={t.library.searchLabel}
+    />
+  );
+  const listMenu = (
+    <Menu trigger="⋯" label={t.library.listOptions} className="px-1 hover:text-white">
+      {(close) => (
+        <>
+          {visible.length > 0 && (
+            <MenuItem
+              onClick={() => {
+                setChoosing(true);
+                close();
+              }}
+            >
+              {r(t.library.chooseSongs)}
+            </MenuItem>
+          )}
+          {folder && (
+            <ConfirmItem label={t.library.deleteFolder} question={t.library.confirmDeleteFolder} onConfirm={removeFolder} />
+          )}
+          {visible.length > 0 && <MenuInfo title={t.library.sizeHint}>{formatSize(totalSize)}</MenuInfo>}
+        </>
+      )}
+    </Menu>
+  );
+
   return (
     <section className={`flex flex-col gap-10 ${pending ? "opacity-60" : ""}`}>
-      {folder && (
-        <div className="flex flex-col gap-3">
-          <Link href="/library" transitionTypes={["nav-back"]} className="w-fit text-neutral-500 hover:text-white">
-            {r(t.library.back)}
-          </Link>
-          <div className="flex items-baseline justify-between gap-4">
+      {folder ? (
+        <div className="flex flex-col gap-6">
+          <div className="flex items-baseline justify-between gap-6">
+            <Link href="/library" transitionTypes={["nav-back"]} className="shrink-0 text-neutral-500 hover:text-white">
+              {r(t.library.back)}
+            </Link>
+            {searchField(t.library.searchIn(folder.name), "min-w-0 flex-1 text-right")}
+          </div>
+          <div>
             {/* Mismo name que la fila de la lista: el navegador anima el nombre de un sitio a otro ("morph").
                 key: si cambia el nombre en el servidor, el campo se vuelve a crear con el valor nuevo */}
             <ViewTransition name={`folder-${folder.id}`} share="morph" default="none">
@@ -321,50 +364,23 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                 }}
                 onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                 // field-sizing: content → el campo mide lo que su texto (para que el "morph" no estire el nombre)
-                className="min-w-24 max-w-full bg-transparent text-base text-neutral-100 outline-none [field-sizing:content]"
+                className="min-w-24 max-w-full bg-transparent text-[1.75rem] leading-tight font-medium tracking-tight text-neutral-100 outline-none [field-sizing:content]"
                 aria-label={t.library.folderName}
               />
             </ViewTransition>
-            {confirmingDelete ? (
-              <span className="animate-pop flex items-baseline gap-3">
-                <span className="text-neutral-500">{r(t.library.confirmDeleteFolder)}</span>
-                <button onClick={removeFolder} className="text-red-400 hover:text-red-300">
-                  {r(t.common.yes)}
-                </button>
-                <button onClick={() => setConfirmingDelete(false)} className="text-neutral-400 hover:text-white">
-                  {r(t.common.no)}
-                </button>
-              </span>
-            ) : (
-              <span className="flex shrink-0 items-baseline gap-6">
-                <Link
-                  href={`/export?carpeta=${folder.id}`}
-                  transitionTypes={["nav-forward"]}
-                  className="text-neutral-400 hover:text-white"
-                >
-                  {r(t.library.exportFolder)}
-                </Link>
-                <button onClick={() => setConfirmingDelete(true)} className="text-neutral-600 hover:text-red-400">
-                  {r(t.library.deleteFolder)}
-                </button>
-              </span>
-            )}
+            {summary}
           </div>
         </div>
+      ) : (
+        searchField(
+          t.library.searchAll,
+          "border-b border-neutral-800 py-3 focus:border-neutral-500",
+        )
       )}
 
-      <input
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={folder ? t.library.searchIn(folder.name) : t.library.searchAll}
-        data-own-focus
-        className="border-b border-neutral-800 bg-transparent py-3 outline-none placeholder:text-neutral-600 focus:border-neutral-500"
-        aria-label={t.library.searchLabel}
-      />
-
       {/* Tonalidad (fase 14): cuántas canciones de toda la biblioteca faltan por analizar */}
-      <div className="-mt-6 empty:hidden">
+      <div className="-mt-6 flex flex-col gap-2 empty:hidden">
+        <CoverFinder missing={tracks.filter((t) => t.cover === null).length} />
         <KeyAnalyzer
           pending={tracks.filter((t) => !t.musicalKey).map(({ id, title }) => ({ id, title }))}
           onResult={(id, { key, strength, bpm }) =>
@@ -454,45 +470,53 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
             inert={collapsed} // plegada: no se puede llegar a ella con el tabulador
           >
             <div className="flex flex-col gap-4">
-              {visible.length > 1 && (
-                <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-                  <SortControl
-                    sort={sort}
-                    inFolder={folder !== null}
-                    onChange={(next) => {
-                      setConfirmingOrder(false);
-                      saveSort(next);
-                    }}
-                  />
-                  {/* En dos pasos: el orden que tenía la carpeta se pierde */}
-                  {canSaveOrder &&
-                    (confirmingOrder ? (
-                      <span className="animate-pop flex items-baseline gap-3">
-                        <span className="text-neutral-500">{r(t.library.confirmSaveOrder)}</span>
-                        <button
-                          onClick={() => {
-                            saveOrder(visible.map((track) => track.id));
-                            saveSort(DEFAULT_SORT);
-                            setConfirmingOrder(false);
-                          }}
-                          className="text-neutral-100 hover:text-white"
-                        >
-                          {r(t.common.yes)}
-                        </button>
-                        <button onClick={() => setConfirmingOrder(false)} className="text-neutral-400 hover:text-white">
-                          {r(t.common.no)}
-                        </button>
-                      </span>
-                    ) : (
-                      <button onClick={() => setConfirmingOrder(true)} className="text-neutral-500 hover:text-white">
-                        {r(t.library.saveOrder)}
-                      </button>
-                    ))}
+              {!folder && visible.length > 0 && summary}
+              {visible.length > 0 && (
+                <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 text-neutral-500">
+                  <button
+                    onClick={() => player.startQueue(visible, null, false)}
+                    className="text-neutral-100 hover:text-white"
+                  >
+                    {r(t.library.play)}
+                  </button>
+                  <button onClick={() => player.startQueue(visible, null, true)} className="hover:text-white">
+                    {r(t.library.shuffle)}
+                  </button>
+                  {folder && (
+                    <Link
+                      href={`/export?carpeta=${folder.id}`}
+                      transitionTypes={["nav-forward"]}
+                      className="hover:text-white"
+                    >
+                      {r(t.library.exportFolder)}
+                    </Link>
+                  )}
+                  <div className="ml-auto flex items-baseline gap-5">
+                    {visible.length > 1 && (
+                      <SortControl
+                        sort={sort}
+                        inFolder={folder !== null}
+                        onChange={saveSort}
+                        onSaveOrder={
+                          canSaveOrder
+                            ? () => {
+                                saveOrder(visible.map((track) => track.id));
+                                saveSort(DEFAULT_SORT);
+                              }
+                            : undefined
+                        }
+                      />
+                    )}
+                    {listMenu}
+                  </div>
                 </div>
               )}
-              {visible.length > 0 && (
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-                  <label className="flex items-center gap-3 tabular-nums text-neutral-500">
+              {folder && visible.length === 0 && !q && <div className="w-fit">{listMenu}</div>}
+
+              {/* Eligiendo canciones: "todas" y cómo salir */}
+              {selecting && visible.length > 0 && (
+                <div className="animate-pop flex items-center justify-between text-neutral-500">
+                  <label className="flex cursor-pointer items-center gap-3 hover:text-neutral-300">
                     <input
                       type="checkbox"
                       checked={allSelected}
@@ -503,27 +527,11 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                       onChange={(e) => selectAll(e.target.checked)}
                       aria-label={t.library.selectAll}
                     />
-                    <span>
-                      {r(t.common.songs(visible.length))} · {r(formatTotal(totalDuration, t))} ·{" "}
-                      {formatSize(totalSize)}
-                    </span>
+                    {r(t.common.all)}
                   </label>
-                  {
-                    <div className="flex gap-5">
-                      <button
-                        onClick={() => player.startQueue(visible, null, false)}
-                        className="text-neutral-300 hover:text-white"
-                      >
-                        {r(t.library.play)}
-                      </button>
-                      <button
-                        onClick={() => player.startQueue(visible, null, true)}
-                        className="text-neutral-500 hover:text-white"
-                      >
-                        {r(t.library.shuffle)}
-                      </button>
-                    </div>
-                  }
+                  <button onClick={clearSelection} className="hover:text-white">
+                    {r(t.library.doneChoosing)}
+                  </button>
                 </div>
               )}
 
@@ -537,12 +545,13 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                     track={track}
                     duplicate={isDuplicate(track)}
                     selected={selectedIds.has(track.id)}
-                    selecting={selected.length > 0}
+                    selecting={selecting}
                     onSelect={(on) => toggleSelected(track.id, on)}
                     isCurrent={track.id === player.currentId}
                     isPlaying={track.id === player.currentId && player.playing}
                     onPlay={() => play(track)}
                     onDelete={() => player.removeTrack(track.id)}
+                    onRemoveHere={folder ? () => startTransition(() => removeFromPlaylist(folder.id, [track.id])) : undefined}
                     onDragStart={manual ? (e) => onPointerDown(e, i) : undefined}
                     onDragKey={(e) => onKeyDown(e, i)}
                   />
@@ -579,12 +588,13 @@ type RowProps = {
   track: LibraryTrack;
   duplicate: boolean;
   selected: boolean;
-  selecting: boolean; // hay alguna elegida: las casillas se ven siempre
+  selecting: boolean; // eligiendo canciones: se ven las casillas
   onSelect: (on: boolean) => void;
   isCurrent: boolean;
   isPlaying: boolean;
   onPlay: () => void;
   onDelete: () => void;
+  onRemoveHere?: () => void; // solo dentro de una carpeta
   onDragStart?: (e: React.PointerEvent<HTMLElement>) => void; // sin él, la fila no se puede mover
   onDragKey: (e: React.KeyboardEvent<HTMLElement>) => void;
 };
@@ -599,6 +609,7 @@ function TrackRow({
   isPlaying,
   onPlay,
   onDelete,
+  onRemoveHere,
   onDragStart,
   onDragKey,
 }: RowProps) {
@@ -616,23 +627,15 @@ function TrackRow({
     startTransition(() => updateTrack(track.id, title, artist));
   }
 
-  // Borrar en dos clics: el primero pide confirmación ("¿borrar?"), el segundo borra.
-  // Si sacas el ratón de la fila, se olvida.
-  const [confirming, setConfirming] = useState(false);
+  const titleRef = useRef<HTMLInputElement>(null);
+
   function remove() {
-    if (!confirming) {
-      setConfirming(true);
-      return;
-    }
     onDelete();
     startTransition(() => deleteTrack(track.id));
   }
 
   return (
-    <li
-      onMouseLeave={() => setConfirming(false)}
-      className={`group relative flex items-center gap-3 border-t border-neutral-900 py-2.5 ${pending ? "opacity-40" : ""}`}
-    >
+    <li className={`group relative flex items-center gap-3.5 rounded-md py-2 ${pending ? "opacity-40" : ""}`}>
       {/* Asa para arrastrar, en el margen izquierdo: no le quita sitio a nada. touch-none: con el dedo, arrastra y no hace scroll */}
       {onDragStart && (
         <button
@@ -647,19 +650,27 @@ function TrackRow({
           </svg>
         </button>
       )}
-      <input
-        type="checkbox"
-        checked={selected}
-        onChange={(e) => onSelect(e.target.checked)}
-        className={`shrink-0 ${selected || selecting ? "" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}
-        aria-label={t.library.choose(track.title)}
-      />
+      {selecting && (
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={(e) => onSelect(e.target.checked)}
+          aria-label={t.library.choose(track.title)}
+        />
+      )}
+      {/* La portada es el botón de reproducir */}
       <button
         onClick={onPlay}
-        className={`w-4 shrink-0 text-xs ${isCurrent ? "text-neutral-200" : "text-neutral-600 opacity-0 group-hover:opacity-100 focus:opacity-100"} hover:text-white`}
+        className="relative h-11 w-11 shrink-0"
         aria-label={isPlaying ? t.library.pause(track.title) : t.library.listen(track.title)}
       >
-        {isPlaying ? "❚❚" : "▶"}
+        <Cover id={track.id} has={track.cover} className="h-full w-full rounded" />
+        <span
+          className={`absolute inset-0 grid place-items-center rounded bg-black/60 text-xs text-white transition-opacity duration-150 ${isCurrent ? "" : "opacity-0 group-hover:opacity-100 [button:focus-visible>&]:opacity-100"}`}
+          aria-hidden
+        >
+          {isPlaying ? "❚❚" : "▶"}
+        </span>
       </button>
       <form
         className="flex min-w-0 flex-1 flex-col"
@@ -674,52 +685,99 @@ function TrackRow({
         }}
       >
         <input
+          ref={titleRef}
           name="title"
           defaultValue={track.title}
           title={t.library.originalTitle(track.originalTitle)}
-          className="truncate bg-transparent text-neutral-100 outline-none"
+          className={`truncate bg-transparent text-[0.9375rem] outline-none transition-colors duration-500 ${isCurrent ? "text-accent" : "text-neutral-100"}`}
           aria-label={t.common.title}
         />
         <input
           name="artist"
           defaultValue={track.artist}
-          className="truncate bg-transparent text-neutral-500 outline-none"
+          className="truncate bg-transparent text-[0.8125rem] text-neutral-500 outline-none"
           aria-label={t.common.artist}
         />
         <button type="submit" hidden />
       </form>
       {duplicate && <span className="text-xs text-neutral-500">{r(t.common.duplicate)}</span>}
-      <button
-        onClick={remove}
-        onBlur={() => setConfirming(false)}
-        disabled={pending}
-        className={
-          confirming
-            ? "text-red-400 hover:text-red-300"
-            : // w-0: oculto no le quita sitio al título, pero se sigue llegando con el tabulador
-              "w-0 overflow-hidden whitespace-nowrap text-neutral-600 opacity-0 group-hover:w-auto group-hover:opacity-100 hover:text-red-400 focus:w-auto focus:opacity-100"
-        }
-        title={confirming ? t.library.deleteHint : undefined}
+      {/* Lo que se usa poco, en un menú. En pantallas táctiles no hay "pasar por encima": el botón se ve siempre */}
+      <Menu
+        trigger="⋯"
+        label={t.library.more(track.title)}
+        className="px-1.5 py-1 text-neutral-500 opacity-0 group-hover:opacity-100 hover:text-white focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+        openClassName="text-white opacity-100!"
       >
-        {r(confirming ? t.library.confirmDelete : t.library.delete)}
-      </button>
-      {/* Volumen medido, peso del archivo y duración, en columnas de ancho fijo para que se alineen.
-          Volumen y peso son datos técnicos: solo se ven al pasar el ratón (o con el foco en la fila). */}
-      <span
-        className={`w-[4.5rem] whitespace-nowrap text-right tabular-nums text-neutral-600 ${TECH_DETAIL}`}
-        title={t.library.loudnessHint}
-      >
-        {track.loudness.toFixed(1)} LUFS
-      </span>
-      <span className={`w-14 text-right tabular-nums text-neutral-600 ${TECH_DETAIL}`} title={t.library.sizeHint}>
-        {formatSize(track.size, 1)}
-      </span>
+        {(close) => (
+          <>
+            <MenuItem
+              onClick={() => {
+                close();
+                titleRef.current?.select();
+              }}
+            >
+              {r(t.library.editName)}
+            </MenuItem>
+            {/* Queda elegida y sale la barra con las carpetas; se pueden marcar más antes de añadirlas */}
+            <MenuItem
+              onClick={() => {
+                onSelect(true);
+                close();
+              }}
+            >
+              {r(t.library.addToFolder)}
+            </MenuItem>
+            {onRemoveHere && (
+              <MenuItem
+                onClick={() => {
+                  onRemoveHere();
+                  close();
+                }}
+              >
+                {r(t.selection.removeHere)}
+              </MenuItem>
+            )}
+            <ConfirmItem
+              label={t.library.delete}
+              question={t.library.confirmDelete}
+              hint={t.library.deleteHint}
+              onConfirm={() => {
+                close();
+                remove();
+              }}
+            />
+            <MenuInfo title={t.library.loudnessHint}>
+              {track.loudness.toFixed(1)} LUFS · {formatSize(track.size, 1)}
+            </MenuInfo>
+          </>
+        )}
+      </Menu>
       {/* Tonalidad en la rueda de Camelot; el detalle, al pasar el ratón por el código */}
-      <span className="w-8 text-right">
+      <span className="hidden w-8 text-right text-[0.8125rem] sm:block">
         {track.musicalKey && <KeyBadge code={track.musicalKey} bpm={track.bpm} strength={track.keyStrength} />}
       </span>
-      <span className="w-10 text-right tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
+      <span className="w-10 text-right text-[0.8125rem] tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
     </li>
+  );
+}
+
+// Opción de menú que borra algo, en dos pasos: "borrar" → "¿borrar? sí / no". Al cerrar el menú se olvida.
+type ConfirmProps = { label: string; question: string; hint?: string; onConfirm: () => void };
+function ConfirmItem({ label, question, hint, onConfirm }: ConfirmProps) {
+  const t = useT();
+  const r = useRuby();
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) return <MenuItem onClick={() => setConfirming(true)}>{r(label)}</MenuItem>;
+  return (
+    <div className="flex items-baseline gap-3 px-3 py-1.5" title={hint}>
+      <span className="text-neutral-500">{r(question)}</span>
+      <button onClick={onConfirm} className="text-red-400 hover:text-red-300">
+        {r(t.common.yes)}
+      </button>
+      <button onClick={() => setConfirming(false)} className="text-neutral-400 hover:text-white">
+        {r(t.common.no)}
+      </button>
+    </div>
   );
 }
 

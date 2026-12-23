@@ -13,7 +13,7 @@ import { useEffect, useRef } from "react";
 type Props = {
   analyser: React.RefObject<AnalyserNode | null>;
   playing: boolean;
-  seed: string | null; // título de la canción: de él sale el color
+  hue: number | null; // tono de la portada; null = gris
 };
 
 type Band = { from: number; to: number }; // en Hz
@@ -27,30 +27,23 @@ const BANDS: Record<"bass" | "mid" | "high", Band> = {
 // Cada cinta: qué banda la mueve, a qué altura de la pantalla está, cuántas líneas tiene, etc.
 const RIBBONS = [
   { band: "bass", y: 0.6, lines: 20, spread: 0.16, waves: 1.3, speed: 0.6, width: 1.6, hueShift: 0 },
-  { band: "mid", y: 0.7, lines: 14, spread: 0.1, waves: 2.4, speed: 1, width: 1.2, hueShift: 35 },
-  { band: "high", y: 0.8, lines: 10, spread: 0.055, waves: 4.2, speed: 1.8, width: 0.9, hueShift: -40 },
+  { band: "mid", y: 0.7, lines: 14, spread: 0.1, waves: 2.4, speed: 1, width: 1.2, hueShift: 12 },
+  { band: "high", y: 0.8, lines: 10, spread: 0.055, waves: 4.2, speed: 1.8, width: 0.9, hueShift: -12 },
 ] as const;
 
-// "mezcal" → 213: un tono de color (0–360) estable para cada título.
-function hueFor(text: string): number {
-  let hash = 0;
-  for (const char of text) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
-  return hash % 360;
-}
-
-export default function Waves({ analyser, playing, seed }: Props) {
+export default function Waves({ analyser, playing, hue }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // Lo que cambia en cada fotograma se guarda en refs: cambiarlo no debe repintar React,
   // solo el canvas (React no se entera de nada de esto, va por su cuenta).
   const playingRef = useRef(playing);
-  const targetHueRef = useRef(seed ? hueFor(seed) : 200);
+  const colorRef = useRef(hue);
   const startRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     playingRef.current = playing;
-    if (seed) targetHueRef.current = hueFor(seed);
+    colorRef.current = hue;
     if (playing) startRef.current(); // vuelve a arrancar la animación si estaba parada
-  }, [playing, seed]);
+  }, [playing, hue]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -62,7 +55,8 @@ export default function Waves({ analyser, playing, seed }: Props) {
     let last = performance.now();
     let time = 0; // reloj propio: corre más rápido cuando la música es intensa
     let level = 0; // 0 = invisible, 1 = visible (fundido de entrada y salida)
-    let hue = targetHueRef.current;
+    let tone = colorRef.current ?? 0;
+    let saturation = colorRef.current === null ? 0 : 80;
     let pulse = 0; // brillo extra tras un golpe de bombo
     let bassAverage = 0;
     let lastBeat = 0;
@@ -121,8 +115,13 @@ export default function Waves({ analyser, playing, seed }: Props) {
       level += ((isPlaying ? 1 : 0) - level) * (isPlaying ? 0.04 : 0.03);
       pulse *= 0.9;
       // Paso de tono al cambiar de canción, por el camino más corto en el círculo de color
-      const diff = ((targetHueRef.current - hue + 540) % 360) - 180;
-      hue = (hue + diff * 0.03 + 360) % 360;
+      const target = colorRef.current;
+      if (target !== null) {
+        // Viniendo del gris no hay tono que recorrer: se empieza directamente en el nuevo
+        const diff = saturation < 1 ? target - tone : ((target - tone + 540) % 360) - 180;
+        tone = (tone + diff * (saturation < 1 ? 1 : 0.03) + 360) % 360;
+      }
+      saturation += ((target === null ? 0 : 80) - saturation) * 0.03;
       const intensity = (energy.bass + energy.mid + energy.high) / 3;
       time += dt * (0.35 + intensity * 1.3);
 
@@ -138,7 +137,7 @@ export default function Waves({ analyser, playing, seed }: Props) {
           const center = height * ribbon.y;
           const alpha = level * (0.06 + e * 0.16 + pulse * 0.12);
           // Degradado horizontal: transparente en los bordes, donde las líneas se juntan y sumarían demasiada luz
-          const color = (a: number) => `hsla(${hue + ribbon.hueShift}, 88%, ${62 + pulse * 20}%, ${a})`;
+          const color = (a: number) => `hsla(${tone + ribbon.hueShift}, ${saturation}%, ${62 + pulse * 20}%, ${a})`;
           const gradient = ctx!.createLinearGradient(0, 0, width, 0);
           gradient.addColorStop(0, color(0));
           gradient.addColorStop(0.25, color(alpha));

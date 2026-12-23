@@ -5,6 +5,7 @@
 // - si paras el servidor, lo pendiente se pierde (lo ya descargado queda en SQLite).
 import { EventEmitter } from "node:events";
 import { downloadAudio, measureLoudness } from "./audio";
+import { findCover } from "./covers";
 import { addTracksToPlaylist, ensureSourcePlaylist, hasTrack, nextPosition, saveTrack } from "./db";
 import type { QueueJob, Track } from "./types";
 
@@ -123,6 +124,7 @@ class DownloadQueue {
         addTracksToPlaylist(destination.playlistId, [id], destination.position);
         this.destinations.delete(id);
       }
+      await findCover({ id, title: track.title, artist: track.artist }); // si no aparece, la canción queda igual de lista
       this.update(id, { status: "done" });
     } catch (err) {
       this.update(id, { status: "error", error: (err as Error).message });

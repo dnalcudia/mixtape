@@ -8,6 +8,7 @@ import { estimateBytes, type ExportFormat } from "@/lib/exportFormat";
 import type { Destination, ExportEvent } from "@/lib/exporter"; // solo tipos: no arrastra código de servidor
 import { matchesQuery } from "@/lib/search";
 import { compatibleTransitions, harmonicOrder, wheelOrder } from "@/lib/camelot";
+import Cover from "./Cover";
 import KeyBadge from "./KeyBadge";
 import { useSort } from "./useSort";
 import { libraryOrder, sortTracks } from "@/lib/sortTracks";
@@ -24,6 +25,7 @@ type ExportTrack = {
   musicalKey: string | null; // tonalidad (código Camelot), null = sin analizar
   bpm: number | null;
   strength: number | null; // confianza del análisis
+  cover: boolean | null;
 };
 
 // Orden de exportación:
@@ -111,6 +113,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   const totalSeconds = chosen.reduce((sum, t) => sum + (t.duration ?? 0), 0);
   const estimated = estimateBytes(totalSeconds, format);
   const tooBig = estimated > destination.free;
+  const strip = chosen.filter((t) => t.cover).slice(0, 9); // unas portadas, para reconocer de un vistazo qué se lleva
   const running = progress.state === "running";
 
   // Cambiar el origen marca todas sus canciones y, si es una carpeta, propone su nombre para el mix
@@ -200,42 +203,94 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   }
 
   return (
-    <section className="flex flex-col gap-10">
-      {/* Cabecera: nombre del mix y, en la misma línea, la acción (como "ver" al descargar) */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-baseline gap-4 border-b border-neutral-800 focus-within:border-neutral-500">
-          <input
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setNameEdited(e.target.value.trim() !== "");
-            }}
-            placeholder={t.export.mixName}
-            data-own-focus
-            className="min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-neutral-600"
-            aria-label={t.export.mixNameLabel}
-          />
-          {running ? (
-            <span className="flex shrink-0 items-baseline gap-4 text-neutral-500">
-              {r(t.export.exporting)}
-              <button onClick={() => abortRef.current?.abort()} className="hover:text-white">
-                {r(t.export.cancel)}
-              </button>
-            </span>
-          ) : (
-            chosen.length > 0 && (
-              <button
-                onClick={handleExport}
-                disabled={tooBig}
-                className="shrink-0 tabular-nums text-neutral-100 transition-colors hover:text-white disabled:text-neutral-600"
-              >
-                {r(t.export.exportButton(chosen.length, formatSize(estimated)))}
-              </button>
-            )
-          )}
-        </div>
+    <section className="flex flex-col gap-8">
+      {/* Nombre del mix y qué se va a llevar */}
+      <div>
+        <input
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setNameEdited(e.target.value.trim() !== "");
+          }}
+          placeholder={t.export.mixName}
+          className="w-full bg-transparent text-[1.75rem] leading-tight font-medium tracking-tight text-neutral-100 outline-none placeholder:text-neutral-600"
+          aria-label={t.export.mixNameLabel}
+        />
+        <p className="tabular-nums text-neutral-500">
+          {r(t.common.songs(chosen.length))} · ~{formatSize(estimated)}
+        </p>
+      </div>
 
-        {/* Solo si hace falta: no cabe, progreso, listo o error */}
+      {strip.length > 0 && (
+        <div className="flex gap-1.5 overflow-hidden" aria-hidden>
+          {strip.map((track) => (
+            <Cover key={track.id} id={track.id} has size="large" className="h-16 w-16 rounded" />
+          ))}
+        </div>
+      )}
+
+      {/* Lo imprescindible: desde dónde y a dónde */}
+      <div className="flex flex-col gap-3 text-neutral-500">
+        {folders.length > 0 && (
+          <div className="flex items-baseline gap-6">
+            <span className="w-20 text-neutral-600">{r(t.export.from)}</span>
+            <select
+              value={sourceId ?? ""}
+              onChange={(e) => changeSource(e.target.value ? Number(e.target.value) : null)}
+              className="bg-transparent text-neutral-100 outline-none"
+              aria-label={t.export.fromLabel}
+            >
+              <option value="" className="bg-neutral-900">
+                {t.export.wholeLibrary}
+              </option>
+              {folders.map((f) => (
+                <option key={f.id} value={f.id} className="bg-neutral-900">
+                  {t.export.folderOption(f.name)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div className="flex items-baseline gap-6">
+          <span className="w-20 text-neutral-600">{r(t.export.destination)}</span>
+          <select
+            value={destination.id}
+            onChange={(e) => setDestinationId(e.target.value)}
+            className="min-w-0 bg-transparent text-neutral-100 outline-none"
+            aria-label={t.export.destinationLabel}
+          >
+            {destinations.map((d) => (
+              <option key={d.id} value={d.id} className="bg-neutral-900">
+                {d.id === "local" ? t.export.localFolder : d.label} — {t.export.free(formatSize(d.free))}
+              </option>
+            ))}
+          </select>
+          {/* Vuelve a pedir la página al servidor: detecta un USB recién conectado */}
+          <button onClick={() => router.refresh()} className="text-neutral-600 hover:text-neutral-300">
+            {r(t.export.refresh)}
+          </button>
+        </div>
+      </div>
+
+      {/* La acción y, debajo, solo si hace falta: no cabe, progreso, listo o error */}
+      <div className="flex flex-col gap-3">
+        {running ? (
+          <span className="flex items-baseline gap-5 text-[0.9375rem] text-neutral-500">
+            {r(t.export.exporting)}
+            <button onClick={() => abortRef.current?.abort()} className="hover:text-white">
+              {r(t.export.cancel)}
+            </button>
+          </span>
+        ) : (
+          <button
+            onClick={handleExport}
+            disabled={tooBig || chosen.length === 0}
+            className="w-fit text-[0.9375rem] text-neutral-100 transition-colors hover:text-white disabled:text-neutral-600"
+          >
+            {r(t.export.action)}
+          </button>
+        )}
+
         {tooBig && (
           <span className="text-xs text-red-400">
             {r(t.export.tooBig(formatSize(estimated), formatSize(destination.free)))}
@@ -295,160 +350,132 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
         {progress.state === "error" && <span className="text-red-400">{r(translateError(t, progress.message))}</span>}
       </div>
 
-      {/* Opciones */}
-      <div className="flex flex-col gap-3 text-neutral-500">
-        {folders.length > 0 && (
-          <div className="flex items-baseline gap-6">
-            <span className="w-20 text-neutral-600">{r(t.export.from)}</span>
-            <select
-              value={sourceId ?? ""}
-              onChange={(e) => changeSource(e.target.value ? Number(e.target.value) : null)}
-              className="bg-transparent text-neutral-100 outline-none"
-              aria-label={t.export.fromLabel}
-            >
-              <option value="" className="bg-neutral-900">
-                {t.export.wholeLibrary}
-              </option>
-              {folders.map((f) => (
-                <option key={f.id} value={f.id} className="bg-neutral-900">
-                  {t.export.folderOption(f.name)}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        <div className="flex items-baseline gap-6">
-          <span className="w-20 text-neutral-600">{r(t.export.format)}</span>
-          {FORMATS.map((f) => (
-            <button
-              key={f}
-              onClick={() => setFormat(f)}
-              className={format === f ? "text-neutral-100" : "hover:text-neutral-300"}
-            >
-              {f} <span className="text-neutral-600">· {r(t.export.formatHints[f])}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <div className="flex items-baseline gap-6">
-            <span className="w-20 text-neutral-600">{r(t.export.order)}</span>
-            {(
-              [
-                ["list", sourceId === null ? t.export.orderLibrary : t.export.orderFolder],
-                ["harmonic", t.export.orderHarmonic],
-                ["wheel", t.export.orderWheel],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                onClick={() => setOrder(value)}
-                className={order === value ? "text-neutral-100" : "hover:text-neutral-300"}
-              >
-                {r(label)}
-              </button>
-            ))}
-          </div>
-          {/* Qué hace el orden elegido y cómo quedó: cuántos cambios suenan en armonía y qué falta por analizar.
-              "En armonía" = de una canción a la siguiente la tonalidad es la misma o vecina en la rueda */}
-          {order === "list" && (
-            <span className="pl-[6.5rem] text-xs text-neutral-600">
-              {r(
-                t.export.sameAsLibrary(
-                  sortKey === "added" ? (folders.length > 0 ? t.sort.folder : t.sort.added) : t.sort[sortKey],
-                ),
-              )}{" "}
-              {direction === "asc" ? "↑" : "↓"}
-            </span>
-          )}
-          {order !== "list" && (
-            <span className="flex flex-col pl-[6.5rem] text-xs text-neutral-600">
-              <span>{r(order === "harmonic" ? t.export.harmonicHint : t.export.wheelHint)}</span>
-              {transitions.total > 0 && (
-                <span>
-                  {r(t.export.inHarmony(transitions.compatible, transitions.total))}
-                </span>
-              )}
-              {unanalyzed > 0 && (
-                <span>
-                  {r(t.export.unanalyzed(unanalyzed))}
-                  <Link href="/library" className="text-neutral-400 hover:text-white">
-                    {r(t.export.analyzeInLibrary)}
-                  </Link>
-                </span>
-              )}
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-baseline gap-6">
-          <span className="w-20 text-neutral-600">{r(t.export.destination)}</span>
-          <select
-            value={destination.id}
-            onChange={(e) => setDestinationId(e.target.value)}
-            className="min-w-0 bg-transparent text-neutral-100 outline-none"
-            aria-label={t.export.destinationLabel}
-          >
-            {destinations.map((d) => (
-              <option key={d.id} value={d.id} className="bg-neutral-900">
-                {d.id === "local" ? t.export.localFolder : d.label} — {t.export.free(formatSize(d.free))}
-              </option>
-            ))}
-          </select>
-          {/* Vuelve a pedir la página al servidor: detecta un USB recién conectado */}
-          <button onClick={() => router.refresh()} className="text-neutral-600 hover:text-neutral-300">
-            {r(t.export.refresh)}
-          </button>
-        </div>
-
-        <label className="flex w-fit cursor-pointer items-baseline gap-6">
-          <span className="w-20 text-neutral-600">{r(t.export.volume)}</span>
-          <span className="flex items-center gap-3">
-            <input type="checkbox" checked={normalizeVolume} onChange={(e) => setNormalizeVolume(e.target.checked)} />
-            <span className={normalizeVolume ? "text-neutral-100" : ""}>{r(t.export.normalize)}</span>
-          </span>
-        </label>
-      </div>
-
-      {/* Canciones */}
+      {/* Lo que casi nunca se cambia, plegado */}
       <div className="flex flex-col gap-4">
-        <div className="flex items-baseline justify-between gap-4 text-neutral-500">
-          <label className="flex cursor-pointer items-center gap-3 hover:text-neutral-300">
-            <input
-              type="checkbox"
-              checked={source.length > 0 && chosen.length === source.length}
-              onChange={(e) => setSelected(new Set(e.target.checked ? source.map((t) => t.id) : []))}
-            />
-            {r(t.common.all)}
-          </label>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t.export.search}
-            className="w-40 bg-transparent text-right outline-none placeholder:text-neutral-600"
-            aria-label={t.export.searchLabel}
-          />
-        </div>
+        <details>
+          <summary className="text-neutral-500 hover:text-white">
+            {r(t.export.options)} <span aria-hidden>⌄</span>
+          </summary>
+          <div className="flex flex-col gap-3 pt-5 pb-4 text-neutral-500">
+            <div className="flex items-baseline gap-6">
+              <span className="w-20 text-neutral-600">{r(t.export.format)}</span>
+              {FORMATS.map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setFormat(f)}
+                  className={format === f ? "text-neutral-100" : "hover:text-neutral-300"}
+                >
+                  {f} <span className="text-neutral-600">· {r(t.export.formatHints[f])}</span>
+                </button>
+              ))}
+            </div>
 
-        <ul className="flex flex-col">
-          {visible.map((track) => (
-            <li key={track.id} className={`border-t border-neutral-900 ${selected.has(track.id) ? "" : "opacity-40"}`}>
-              <label className="flex cursor-pointer items-center gap-3 py-2.5">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-baseline gap-6">
+                <span className="w-20 text-neutral-600">{r(t.export.order)}</span>
+                {(
+                  [
+                    ["list", sourceId === null ? t.export.orderLibrary : t.export.orderFolder],
+                    ["harmonic", t.export.orderHarmonic],
+                    ["wheel", t.export.orderWheel],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    onClick={() => setOrder(value)}
+                    className={order === value ? "text-neutral-100" : "hover:text-neutral-300"}
+                  >
+                    {r(label)}
+                  </button>
+                ))}
+              </div>
+              {/* Qué hace el orden elegido y cómo quedó: cuántos cambios suenan en armonía y qué falta por analizar.
+                  "En armonía" = de una canción a la siguiente la tonalidad es la misma o vecina en la rueda */}
+              {order === "list" && (
+                <span className="pl-[6.5rem] text-xs text-neutral-600">
+                  {r(
+                    t.export.sameAsLibrary(
+                      sortKey === "added" ? (folders.length > 0 ? t.sort.folder : t.sort.added) : t.sort[sortKey],
+                    ),
+                  )}{" "}
+                  {direction === "asc" ? "↑" : "↓"}
+                </span>
+              )}
+              {order !== "list" && (
+                <span className="flex flex-col pl-[6.5rem] text-xs text-neutral-600">
+                  <span>{r(order === "harmonic" ? t.export.harmonicHint : t.export.wheelHint)}</span>
+                  {transitions.total > 0 && (
+                    <span>
+                      {r(t.export.inHarmony(transitions.compatible, transitions.total))}
+                    </span>
+                  )}
+                  {unanalyzed > 0 && (
+                    <span>
+                      {r(t.export.unanalyzed(unanalyzed))}
+                      <Link href="/library" className="text-neutral-400 hover:text-white">
+                        {r(t.export.analyzeInLibrary)}
+                      </Link>
+                    </span>
+                  )}
+                </span>
+              )}
+            </div>
+
+            <label className="flex w-fit cursor-pointer items-baseline gap-6">
+              <span className="w-20 text-neutral-600">{r(t.export.volume)}</span>
+              <span className="flex items-center gap-3">
+                <input type="checkbox" checked={normalizeVolume} onChange={(e) => setNormalizeVolume(e.target.checked)} />
+                <span className={normalizeVolume ? "text-neutral-100" : ""}>{r(t.export.normalize)}</span>
+              </span>
+            </label>
+          </div>
+        </details>
+
+        <details>
+          <summary className="text-neutral-500 hover:text-white">
+            {r(t.export.chooseSongs)} <span aria-hidden>⌄</span>
+          </summary>
+          <div className="flex flex-col gap-4 pt-5">
+            <div className="flex items-baseline justify-between gap-4 text-neutral-500">
+              <label className="flex cursor-pointer items-center gap-3 hover:text-neutral-300">
                 <input
                   type="checkbox"
-                  checked={selected.has(track.id)}
-                  onChange={(e) => toggle(track.id, e.target.checked)}
+                  checked={source.length > 0 && chosen.length === source.length}
+                  onChange={(e) => setSelected(new Set(e.target.checked ? source.map((t) => t.id) : []))}
                 />
-                <span className="min-w-0 flex-1 truncate text-neutral-100">
-                  {track.title} <span className="text-neutral-500">· {track.artist}</span>
-                </span>
-                {track.musicalKey && <KeyBadge code={track.musicalKey} bpm={track.bpm} strength={track.strength} />}
-                <span className="w-10 text-right tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
+                {r(t.common.all)}
               </label>
-            </li>
-          ))}
-        </ul>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t.export.search}
+                className="w-40 bg-transparent text-right outline-none placeholder:text-neutral-600"
+                aria-label={t.export.searchLabel}
+              />
+            </div>
+
+            <ul className="flex flex-col">
+              {visible.map((track) => (
+                <li key={track.id} className={`${selected.has(track.id) ? "" : "opacity-40"}`}>
+                  <label className="flex cursor-pointer items-center gap-3 py-1.5">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(track.id)}
+                      onChange={(e) => toggle(track.id, e.target.checked)}
+                    />
+                    <Cover id={track.id} has={track.cover} className="h-8 w-8 rounded-sm" />
+                    <span className="min-w-0 flex-1 truncate text-neutral-100">
+                      {track.title} <span className="text-neutral-500">· {track.artist}</span>
+                    </span>
+                    {track.musicalKey && <KeyBadge code={track.musicalKey} bpm={track.bpm} strength={track.strength} />}
+                    <span className="w-10 text-right tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
       </div>
     </section>
   );

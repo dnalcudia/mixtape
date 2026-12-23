@@ -19,6 +19,7 @@ import {
   setPlaylistOrder,
   updateTrackInfo,
 } from "@/lib/db";
+import { deleteCover } from "@/lib/covers";
 import { AUDIO_DIR } from "@/lib/paths";
 
 const YOUTUBE_ID = /^[\w-]{11}$/;
@@ -41,6 +42,7 @@ export async function deleteTrack(id: string): Promise<void> {
   if (path.dirname(file) === AUDIO_DIR) {
     await unlink(file).catch(() => {}); // si ya no existe, da igual
   }
+  await deleteCover(id);
   deleteTrackRow(id);
   refresh();
 }
