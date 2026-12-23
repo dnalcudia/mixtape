@@ -9,6 +9,7 @@ import type { OwnedTrack } from "@/lib/owned";
 import type { QueueJob, Track } from "@/lib/types";
 import { cancelDownload, retryDownload } from "./DownloadQueue";
 import Menu, { MenuItem } from "./Menu";
+import { usePreviewProgress } from "./playbackTime";
 import { clock } from "./playerParts";
 
 export type PreviewRow = Track & { selected: boolean; duplicate: boolean };
@@ -88,8 +89,7 @@ export default memo(function ResultRow({ row, job, owned, choosing, dimmed, prev
         >
           <span className={preview === "loading" ? "animate-pulse" : ""}>{preview === "playing" ? "❚❚" : "▶"}</span>
         </span>
-        {/* Cuánto queda del avance: 30 s */}
-        {preview === "playing" && <span className="preview-line absolute inset-x-0 bottom-0 h-0.5 origin-left bg-white" aria-hidden />}
+        {preview === "playing" && <PreviewLine />}
       </button>
 
       {editing ? (
@@ -209,5 +209,18 @@ export default memo(function ResultRow({ row, job, owned, choosing, dimmed, prev
     </li>
   );
 });
+
+// Por dónde va el avance. Sigue al audio de verdad: si la fila se vuelve a pintar (al cambiar de página de resultados y
+// volver), la línea sigue en su sitio. El audio avisa cada 0,25 s; la transición rellena el hueco entre avisos.
+function PreviewLine() {
+  const progress = usePreviewProgress();
+  return (
+    <span
+      className="preview-line absolute inset-x-0 bottom-0 h-0.5 origin-left bg-white transition-transform duration-250 ease-linear"
+      style={{ transform: `scaleX(${progress})` }}
+      aria-hidden
+    />
+  );
+}
 
 const labelled = (text: string) => ({ "aria-label": text, title: text });

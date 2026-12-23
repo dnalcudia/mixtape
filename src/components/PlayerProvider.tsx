@@ -12,7 +12,7 @@ import { coverSrc } from "./Cover";
 import CoverFade from "./CoverFade";
 import NowPlaying from "./NowPlaying";
 import Player from "./Player";
-import { setPlaybackTime } from "./playbackTime";
+import { setPlaybackTime, setPreviewProgress } from "./playbackTime";
 import ScrollButton from "./ScrollButton";
 import { useStableHandlers } from "./useStableHandlers";
 import Waves from "./Waves";
@@ -242,6 +242,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     if (preview?.id === track.id && preview.state !== "missing") return stopPreview();
     connectGraph();
     setPreview({ id: track.id, state: "loading" });
+    setPreviewProgress(0);
     const { title, artist, duration } = track;
     fadeOutPreview(PREVIEW_OUT / 2, () => {
       const audio = previewRef.current!;
@@ -258,7 +259,10 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     previewTimerRef.current = null;
     if (!previewRef.current || previewRef.current.paused) return then();
     ramp(previewGainRef.current!, 0, seconds);
-    previewTimerRef.current = setTimeout(then, seconds * 1000);
+    previewTimerRef.current = setTimeout(() => {
+      previewTimerRef.current = null;
+      then();
+    }, seconds * 1000);
   }
 
   // Ya suena el avance: ahora sí se calla lo demás (antes no, por si no hay avance)
@@ -276,6 +280,8 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
 
   // Cerca del final se va apagando, y lo que sonaba vuelve por debajo
   function onPreviewTime(audio: HTMLAudioElement) {
+    if (previewTimerRef.current) return; // se está apagando el anterior
+    setPreviewProgress(audio.duration ? audio.currentTime / audio.duration : 0);
     const left = audio.duration - audio.currentTime;
     if (preview?.state === "playing" && left <= PREVIEW_END) stopPreview(true, Math.max(left, 0.2));
   }
