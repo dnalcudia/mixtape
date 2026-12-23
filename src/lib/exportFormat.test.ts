@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateBytes, loudnormFilter, safeFileName, trackFileName } from "./exportFormat";
+import { estimateBytes, loudnormFilter, safeFileName, trackFileNames } from "./exportFormat";
 
 describe("safeFileName: nombres válidos en un USB (FAT32/exFAT)", () => {
   it("quita los caracteres prohibidos", () => {
@@ -23,10 +23,17 @@ describe("safeFileName: nombres válidos en un USB (FAT32/exFAT)", () => {
   });
 });
 
-describe("trackFileName", () => {
-  it("numera con ceros según el total, para que el coche las ordene bien", () => {
-    expect(trackFileName(3, 12, "mezcal", "mp3")).toBe("03 - mezcal.mp3");
-    expect(trackFileName(7, 150, "ganga", "m4a")).toBe("007 - ganga.m4a");
+describe("trackFileNames", () => {
+  const song = (title: string, artist = "") => ({ title, artist });
+
+  it("solo el título, sin número", () => {
+    expect(trackFileNames([song("mezcal", "Peso Pluma"), song("ganga")], "mp3")).toEqual(["mezcal.mp3", "ganga.mp3"]);
+  });
+
+  it("los títulos repetidos no se pisan, aunque cambien las mayúsculas", () => {
+    expect(
+      trackFileNames([song("Hola", "A"), song("HOLA", "B"), song("hola", "B"), song("Hola"), song("Hola")], "m4a"),
+    ).toEqual(["Hola.m4a", "HOLA - B.m4a", "hola - B (2).m4a", "Hola (2).m4a", "Hola (3).m4a"]);
   });
 });
 

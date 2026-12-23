@@ -91,7 +91,7 @@ describe("compatibilidad", () => {
 });
 
 describe("harmonicOrder", () => {
-  const t = (id: string, key: string | null, bpm: number | null = 120) => ({ id, key, bpm });
+  const t = (id: string, key: string | null, bpm: number | null = 120) => ({ id, musicalKey: key, bpm });
 
   it("encadena tonalidades compatibles", () => {
     const tracks = [t("a", "8A"), t("b", "3B"), t("c", "9A"), t("d", "2B"), t("e", "10A"), t("f", "3A")];
@@ -125,18 +125,18 @@ describe("harmonicOrder", () => {
 });
 
 describe("wheelOrder", () => {
-  const t = (id: string, key: string | null, bpm: number | null = 120) => ({ id, key, bpm });
+  const t = (id: string, key: string | null, bpm: number | null = 120) => ({ id, musicalKey: key, bpm });
 
   it("recorre la rueda en zigzag, una hora tras otra", () => {
     const ordered = wheelOrder([t("c", "2A"), t("a", "1A"), t("d", "3A"), t("b", "2B"), t("e", "1B")]);
-    expect(ordered.map((o) => o.key)).toEqual(["1A", "1B", "2B", "2A", "3A"]);
+    expect(ordered.map((o) => o.musicalKey)).toEqual(["1A", "1B", "2B", "2A", "3A"]);
     expect(compatibleTransitions(ordered)).toEqual({ compatible: 4, total: 4 });
   });
 
   it("empieza después del hueco más grande para no saltar a mitad", () => {
     // Hay 11-12 y 1-2: el recorrido bueno es 11A → 12A → 1A → 2A (cruza de 12 a 1), no 1A … 12A
     const ordered = wheelOrder([t("a", "1A"), t("b", "2A"), t("c", "11A"), t("d", "12A")]);
-    expect(ordered.map((o) => o.key)).toEqual(["11A", "12A", "1A", "2A"]);
+    expect(ordered.map((o) => o.musicalKey)).toEqual(["11A", "12A", "1A", "2A"]);
   });
 
   it("dentro de una tonalidad ordena el BPM en serpiente", () => {

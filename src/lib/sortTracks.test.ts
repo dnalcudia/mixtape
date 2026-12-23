@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SORT, parseSort, sortTracks } from "./sortTracks";
+import { libraryOrder, DEFAULT_SORT, parseSort, sortTracks } from "./sortTracks";
 
 const t = (title: string, artist: string, duration: number | null) => ({ title, artist, duration });
 const list = [
@@ -78,5 +78,20 @@ describe("sortTracks por tono", () => {
 
   it("se puede guardar y leer", () => {
     expect(parseSort("key:desc")).toEqual({ key: "key", direction: "desc" });
+  });
+});
+
+describe("libraryOrder: toda la biblioteca como se ve en ella", () => {
+  const track = (id: string, title: string) => ({ id, title, artist: "", duration: 1 });
+  const tracks = [track("1", "d"), track("2", "c"), track("3", "b"), track("4", "a")];
+  const folders = [{ trackIds: ["3", "1"] }, { trackIds: ["2", "3", "borrada"] }];
+  const ids = (sort: Parameters<typeof libraryOrder>[2]) => libraryOrder(tracks, folders, sort).map((t) => t.id);
+
+  it("carpeta a carpeta en su orden, las sueltas al final y sin repetir", () => {
+    expect(ids({ key: "added", direction: "asc" })).toEqual(["3", "1", "2", "4"]);
+  });
+
+  it("aplica el orden elegido dentro de cada carpeta", () => {
+    expect(ids({ key: "title", direction: "desc" })).toEqual(["1", "3", "2", "4"]);
   });
 });

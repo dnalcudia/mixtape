@@ -1,12 +1,20 @@
 // Exportación: convierte los originales a MP3 o M4A, normaliza el volumen y escribe en el destino.
 // Solo servidor.
 import { spawn } from "node:child_process";
-import { constants } from "node:fs";
-import { access, lstat, mkdir, readdir, statfs, writeFile } from "node:fs/promises";
+import { constants, createReadStream, createWriteStream } from "node:fs";
+import { access, lstat, mkdir, mkdtemp, readdir, rm, rmdir, statfs, writeFile } from "node:fs/promises";
+import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import type { StoredTrack } from "./db";
 import { EXPORT_DIR } from "./paths";
-import { loudnormFilter, safeFileName, trackFileName, type ExportFormat } from "./exportFormat";
+import type { ErrorCode } from "@/i18n/dictionaries";
+import { loudnormFilter, safeFileName, trackFileNames, type ExportFormat } from "./exportFormat";
+import { friendlyToolError } from "./friendlyError";
+import { orderedPool } from "./orderedPool";
+
+// Canciones que se convierten a la vez: la mitad de los núcleos (como mucho 4), para que el Mac siga respondiendo
+const CONCURRENCY = Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)));
 
 export type Destination = {
   id: string; // "local" o el nombre de la unidad
@@ -59,6 +67,14 @@ function getAacEncoder(): Promise<string> {
   return aacEncoder;
 }
 
+// Un fallo que afecta a todas las canciones (USB desconectado, sin espacio, sin ffmpeg…): para la exportación.
+// Cualquier otro error es de una sola canción y se sigue con las demás.
+class ExportStopped extends Error {
+  constructor(code: ErrorCode) {
+    super(code);
+  }
+}
+
 type Tags = { title: string; artist: string; album: string; track: string };
 
 async function convert(
@@ -67,6 +83,7 @@ async function convert(
   format: ExportFormat,
   filter: string | null,
   tags: Tags,
+  signal?: AbortSignal,
 ): Promise<void> {
   const codec =
     format === "mp3"
@@ -91,13 +108,18 @@ async function convert(
   ];
 
   await new Promise<void>((resolve, reject) => {
-    const child = spawn("ffmpeg", args);
+    const child = spawn("ffmpeg", args, { signal }); // al cancelar, Node mata el proceso
     let stderr = "";
     child.stderr.on("data", (c: Buffer) => (stderr += c.toString()));
-    child.on("error", reject);
-    child.on("close", (code) =>
-      code === 0 ? resolve() : reject(new Error(stderr.trim().split("\n").pop() || "ffmpegFailed")),
+    child.on("error", (err: NodeJS.ErrnoException) =>
+      // Sin ffmpeg no se convierte ninguna: no es cosa de esta canción
+      reject(err.code === "ENOENT" ? new ExportStopped(friendlyToolError("ffmpeg", "", err.code)) : err),
     );
+    child.on("close", (code) => {
+      if (code === 0) resolve();
+      else if (/no space left/i.test(stderr)) reject(new ExportStopped("noSpace"));
+      else reject(new Error(stderr.trim().split("\n").pop() || "ffmpegFailed"));
+    });
   });
 }
 
@@ -126,35 +148,87 @@ export type ExportOptions = {
 
 export type ExportEvent =
   | { type: "start"; total: number; folder: string }
-  | { type: "progress"; done: number; total: number; title: string }
-  | { type: "done"; total: number; folder: string }
+  | { type: "progress"; done: number; saved: number; total: number; title: string }
+  | { type: "done"; total: number; folder: string; failed: string[] } // total = guardadas; failed = títulos que no se pudieron
   | { type: "error"; message: string };
 
-// Exporta canción a canción y va avisando del progreso.
+// Exporta y va avisando del progreso.
+//
+// Convertir es lo lento (CPU) y se hace en paralelo, en una carpeta temporal del Mac. Copiar al destino va de una en una
+// y en orden: muchos estéreos tocan las canciones en el orden en que se escribieron en el USB, no por su nombre.
+// Además, en el destino solo aparecen canciones completas.
 export async function runExport(opts: ExportOptions, emit: (e: ExportEvent) => void): Promise<void> {
-  const { tracks, format } = opts;
+  const { tracks, format, signal } = opts;
   const total = tracks.length;
   const folder = await createUniqueFolder(opts.destination.path, opts.name);
   emit({ type: "start", total, folder });
 
+  const temp = await mkdtemp(path.join(tmpdir(), "mixtape-"));
   const playlist = ["#EXTM3U"];
-  for (const [i, track] of tracks.entries()) {
-    if (opts.signal?.aborted) throw new Error("exportCancelled");
-    emit({ type: "progress", done: i, total, title: track.title });
+  const fileNames = trackFileNames(tracks, format);
+  const failed: string[] = [];
+  const written: string[] = []; // archivos creados en el destino
 
-    const fileName = trackFileName(i + 1, total, track.title, format);
-    await convert(track.filePath, path.join(folder, fileName), format, opts.normalize ? loudnormFilter(track.loudness) : null, {
-      title: track.title,
-      artist: track.artist,
-      album: opts.name,
-      track: `${i + 1}/${total}`,
-    });
-    playlist.push(`#EXTINF:${track.duration ?? -1},${track.artist} - ${track.title}`, fileName);
+  try {
+    await orderedPool(
+      tracks,
+      CONCURRENCY,
+      async (track, i) => {
+        signal?.throwIfAborted();
+        const fileName = fileNames[i];
+        const file = path.join(temp, fileName);
+        await convert(
+          track.filePath,
+          file,
+          format,
+          opts.normalize ? loudnormFilter(track.loudness) : null,
+          { title: track.title, artist: track.artist, album: opts.name, track: `${i + 1}/${total}` },
+          signal,
+        );
+        return { file, fileName };
+      },
+      async (outcome, track, i) => {
+        if (signal?.aborted) throw new ExportStopped("exportCancelled");
+        if ("error" in outcome) {
+          if (outcome.error instanceof ExportStopped) throw outcome.error;
+          console.error(`No se pudo exportar «${track.title}»:`, outcome.error);
+          failed.push(track.title);
+        } else {
+          await copyToDestination(outcome.value.file, path.join(folder, outcome.value.fileName), signal);
+          await rm(outcome.value.file, { force: true });
+          playlist.push(`#EXTINF:${track.duration ?? -1},${track.artist} - ${track.title}`, outcome.value.fileName);
+          written.push(outcome.value.fileName);
+        }
+        emit({ type: "progress", done: i + 1, saved: written.length, total, title: tracks[i + 1]?.title ?? "" });
+      },
+    );
+    if (written.length === 0) throw new ExportStopped("ffmpegFailed"); // no se salvó ninguna: no es "listo"
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+    // También si se canceló o se paró a medias: lo que ya está en el destino se queda, con su lista al día.
+    // Si no se guardó nada, la carpeta nueva sobra (rmdir solo borra carpetas vacías).
+    if (written.length === 0) await rmdir(folder).catch(() => {});
+    else if (format === "mp3") {
+      // Lista de reproducción para estéreos que leen .m3u (el iPod no la necesita)
+      const listName = `${safeFileName(opts.name)}.m3u8`;
+      await writeFile(path.join(folder, listName), playlist.join("\n") + "\n").catch(() => {});
+      written.push(listName);
+    }
+    // En FAT32, macOS guarda sus atributos en archivos aparte ("._canción.mp3") y algunos estéreos los muestran como
+    // pistas rotas. Se borran al final y no tras cada canción: el hueco lo podría ocupar otra y cambiar el orden.
+    for (const name of written) await rm(path.join(folder, `._${name}`), { force: true }).catch(() => {});
   }
+  emit({ type: "done", total: tracks.length - failed.length, folder, failed });
+}
 
-  // Lista de reproducción para estéreos que leen .m3u (el iPod no la necesita)
-  if (format === "mp3") {
-    await writeFile(path.join(folder, `${safeFileName(opts.name)}.m3u8`), playlist.join("\n") + "\n");
+// Con streams y no con copyFile, para poder cancelar a mitad de una canción.
+async function copyToDestination(from: string, to: string, signal?: AbortSignal): Promise<void> {
+  try {
+    await pipeline(createReadStream(from), createWriteStream(to), { signal });
+  } catch (err) {
+    await rm(to, { force: true }).catch(() => {}); // sin canciones a medias
+    if (signal?.aborted) throw new ExportStopped("exportCancelled");
+    // Si no se puede escribir, tampoco se podrá con las siguientes
+    throw new ExportStopped((err as NodeJS.ErrnoException).code === "ENOSPC" ? "noSpace" : "destinationGone");
   }
-  emit({ type: "done", total, folder });
 }

@@ -84,7 +84,7 @@ export function camelotRank(code: string | null | undefined): number | null {
 
 // ── Orden armónico ──────────────────────────────────────────────────────
 
-export type Harmonic = { key: string | null; bpm: number | null };
+export type Harmonic = { musicalKey: string | null; bpm: number | null };
 
 // Diferencia de tempo, contando que 70 y 140 BPM se mezclan bien (uno va al doble que el otro)
 function bpmGap(a: number | null, b: number | null): number {
@@ -95,7 +95,7 @@ function bpmGap(a: number | null, b: number | null): number {
 // Coste de pasar de una canción a otra. Manda la tonalidad; el BPM solo desempata:
 // como mucho suma 0.9, así nunca compensa un salto de tonalidad por un tempo parecido.
 function cost(a: Harmonic, b: Harmonic): number {
-  return keyDistance(a.key!, b.key!) + (Math.min(bpmGap(a.bpm, b.bpm), 40) / 40) * 0.9;
+  return keyDistance(a.musicalKey!, b.musicalKey!) + (Math.min(bpmGap(a.bpm, b.bpm), 40) / 40) * 0.9;
 }
 
 // A partir de aquí se trabaja con índices (0…n-1) y una tabla con el coste de cada par, calculada una vez:
@@ -151,8 +151,8 @@ function twoOpt(path: number[], costs: Costs, n: number): number[] {
 // en su orden. Encontrar el orden perfecto es el "problema del viajante" (imposible de resolver rápido
 // con cientos de canciones), así que se busca uno muy bueno: varios recorridos voraces, el mejor, y 2-opt.
 export function harmonicOrder<T extends Harmonic>(tracks: T[]): T[] {
-  const keyed = tracks.filter((t) => parseCamelot(t.key));
-  const rest = tracks.filter((t) => !parseCamelot(t.key));
+  const keyed = tracks.filter((t) => parseCamelot(t.musicalKey));
+  const rest = tracks.filter((t) => !parseCamelot(t.musicalKey));
   const n = keyed.length;
   if (n < 3) return [...keyed, ...rest];
 
@@ -188,8 +188,8 @@ const WHEEL_PATH: string[] = Array.from({ length: 12 }, (_, i) => {
 //   también enlaza al pasar de una tonalidad a otra.
 // Las que no tienen tonalidad van al final, en su orden.
 export function wheelOrder<T extends Harmonic>(tracks: T[]): T[] {
-  const rest = tracks.filter((t) => !parseCamelot(t.key));
-  const slots = WHEEL_PATH.map((code) => tracks.filter((t) => t.key === code));
+  const rest = tracks.filter((t) => !parseCamelot(t.musicalKey));
+  const slots = WHEEL_PATH.map((code) => tracks.filter((t) => t.musicalKey === code));
 
   let best: T[] = [];
   let bestScore = -1;
@@ -214,7 +214,7 @@ export function compatibleTransitions(tracks: Harmonic[]): { compatible: number;
   let ok = 0;
   let total = 0;
   for (let i = 1; i < tracks.length; i++) {
-    const [a, b] = [tracks[i - 1].key, tracks[i].key];
+    const [a, b] = [tracks[i - 1].musicalKey, tracks[i].musicalKey];
     if (!parseCamelot(a) || !parseCamelot(b)) continue;
     total++;
     if (compatible(a!, b!)) ok++;

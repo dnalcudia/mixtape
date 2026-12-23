@@ -96,7 +96,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 - `GET /api/tracks/[id]/audio` sirve el original con soporte de `Range` (saltos sin descargar todo). Con `?format=mp3` convierte al vuelo para navegadores sin Opus.
 
 ## Formatos de exportación
-- **MP3** (USB del coche): ID3v2.3, nombres de archivo seguros para FAT32, prefijo numérico para el orden, `.m3u` por playlist.
+- **MP3** (USB del coche): ID3v2.3, nombres de archivo seguros para FAT32, sin número delante, `.m3u8` por playlist.
 - **M4A/AAC** (iPod nano): se exporta a una carpeta y se sincroniza con Finder.
 - Normalización (activada por defecto): segunda pasada de `loudnorm` en modo lineal con las mediciones guardadas → −14 LUFS, pico −1 dBTP.
 - MP3: VBR V0 (~270 kbps), 44.1 kHz. M4A: AAC 256 kbps con el codificador de Apple (`aac_at`), 44.1 kHz.
@@ -151,7 +151,8 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 12. **Ordenar canciones** en la biblioteca:
    - "ordenar por: añadidas (o carpeta) · título · artista · duración" y una flecha ↑/↓ para invertir el sentido.
    - Pulsar la columna ya elegida también invierte. Texto comparado como en español (acentos, ñ, números naturales).
-   - Sin duración conocida: siempre al final. Se recuerda en localStorage; no cambia nada guardado.
+   - Sin duración conocida: siempre al final. Se recuerda en localStorage; no cambia nada guardado,
+     pero exportar usa ese mismo orden (fase 16).
    - Reproducir, aleatorio y "todas" usan el orden que se ve.
    - (La portada con degradado queda descartada por ahora.)
 13. **Buscar en YouTube Music** (audio oficial) y solo si no está, en los vídeos de YouTube:
@@ -247,3 +248,28 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
        `<select>` (no admiten etiquetas dentro).
      - La lectura va centrada encima de cada grupo de kanji y puede sobresalir por los lados; no se usa
        `<ruby>` porque separa los kanji cuando la lectura es más ancha (対　象). Los lectores de pantalla la omiten.
+16. **Exportación más rápida y resistente**:
+   - **En paralelo**: se convierten hasta 4 canciones a la vez (la mitad de los núcleos) en una carpeta temporal del Mac.
+     Al destino se copian de una en una y en orden (`orderedPool`, con tests): muchos estéreos tocan en el orden en que
+     se escribieron los archivos en el USB. De paso, en el destino nunca hay canciones a medias.
+   - **Una canción que falla no para el resto**: se salta y al final se dice cuáles faltan.
+     Sí paran todo los fallos que afectan a todas: destino desconectado, sin espacio o sin ffmpeg.
+   - **"cancelar"** junto a "exportando…". Lo ya copiado se queda y se dice dónde. Cerrar la pestaña hace lo mismo.
+   - Se pare como se pare, el `.m3u8` se escribe con las canciones que sí están. Si no hay ninguna, se quita la carpeta.
+   - **Nombres sin número**: "mezcal.mp3", no "02 - mezcal.mp3". El orden lo dan la posición en que se graban, la etiqueta
+     de pista y el `.m3u8`. Un estéreo que ordene por nombre de archivo las pondrá por orden alfabético. Con títulos
+     repetidos, la segunda lleva el artista ("Hola - Artista.mp3") para no pisar a la primera.
+   - **El orden "carpeta" / "biblioteca" es el que se ve en la biblioteca** (título, tono, al revés…; `useSort` compartido).
+     Con toda la biblioteca: una carpeta detrás de otra, cada una en su orden, y al final las sueltas, sin repetir.
+     Debajo se lee cuál es ("como en la biblioteca: título ↑").
+   - Al terminar se borran los `._*` que macOS crea en FAT32 junto a cada archivo exportado.
+17. **Orden manual de las carpetas**:
+   - Dentro de una carpeta, con el orden "carpeta" y sin buscar, cada fila se puede arrastrar a otra posición. También
+     con el teclado. El orden se guarda en `playlist_tracks.position` y es el que usa la exportación.
+   - "Guardar este orden": con la carpeta ordenada por título, tono, etc., convierte lo que se ve en el orden de la carpeta.
+18. **Rediseño: portadas, color y menos cosas a la vista** (primero una maqueta; se construye si se aprueba):
+   - **Portadas** oficiales de YouTube Music en cada fila, guardadas en `data/`. Sin carátula fiable, un cuadro liso.
+     Al exportar van dentro del archivo.
+   - **Un acento de color** sacado de la portada de lo que suena: ondas, línea de progreso y fila actual. Lo demás, gris.
+   - **Menos a la vista**: "ordenar por" en un menú; LUFS, MB y "borrar" en un menú "⋯" por fila; en exportar, formato,
+     orden y volumen dentro de "opciones".

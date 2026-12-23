@@ -1,7 +1,7 @@
 "use client";
 // Pantalla de exportación: elegir canciones, formato y destino, y ver el progreso.
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { estimateBytes, type ExportFormat } from "@/lib/exportFormat";
@@ -9,7 +9,9 @@ import type { Destination, ExportEvent } from "@/lib/exporter"; // solo tipos: n
 import { matchesQuery } from "@/lib/search";
 import { compatibleTransitions, harmonicOrder, wheelOrder } from "@/lib/camelot";
 import KeyBadge from "./KeyBadge";
-import { useRuby, useT } from "@/i18n/I18nProvider";
+import { useSort } from "./useSort";
+import { libraryOrder, sortTracks } from "@/lib/sortTracks";
+import { useLocale, useRuby, useT } from "@/i18n/I18nProvider";
 import { translateError } from "@/i18n/dictionaries";
 import { revealFolder } from "@/app/export/actions";
 import { EmptyLibrary } from "./Library";
@@ -19,13 +21,13 @@ type ExportTrack = {
   title: string;
   artist: string;
   duration: number | null;
-  key: string | null; // tonalidad (código Camelot), null = sin analizar
+  musicalKey: string | null; // tonalidad (código Camelot), null = sin analizar
   bpm: number | null;
   strength: number | null; // confianza del análisis
 };
 
 // Orden de exportación:
-// - "list": el de la carpeta o la biblioteca
+// - "list": el que tiene ahora la carpeta (o la biblioteca) en su pantalla
 // - "harmonic": los menos saltos de tonalidad posibles (junta las de tonalidad igual o parecida)
 // - "wheel": recorre la rueda de Camelot hora a hora (la tonalidad va cambiando poco a poco)
 type Order = "list" | "harmonic" | "wheel";
@@ -33,7 +35,8 @@ type Order = "list" | "harmonic" | "wheel";
 type Progress =
   | { state: "idle" }
   | { state: "running"; done: number; total: number; title: string; folder?: string }
-  | { state: "done"; total: number; folder: string }
+  | { state: "done"; total: number; folder: string; failed: string[] }
+  | { state: "cancelled"; folder: string } // folder vacío = no se guardó ninguna
   | { state: "error"; message: string };
 
 const FORMATS: ExportFormat[] = ["mp3", "m4a"]; // su pista ("usb · coche", "ipod") la pone cada idioma
@@ -61,16 +64,21 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   const r = useRuby();
   const router = useRouter();
   const byId = new Map(tracks.map((t) => [t.id, t]));
-  // "Desde": toda la biblioteca (null) o una carpeta, con sus canciones en el orden de la carpeta
+  const locale = useLocale();
+  const { key: sortKey, direction } = useSort(); // el orden elegido en la biblioteca
+  // "Desde": toda la biblioteca (null) o una carpeta, con sus canciones en el orden en que se ven allí
   const listFor = (folderId: number | null): ExportTrack[] => {
     const folder = folders.find((f) => f.id === folderId);
-    return folder ? folder.trackIds.flatMap((id) => byId.get(id) ?? []) : tracks;
+    const sort = { key: sortKey, direction };
+    return folder
+      ? sortTracks(folder.trackIds.flatMap((id) => byId.get(id) ?? []), sort, locale)
+      : libraryOrder(tracks, folders, sort, locale);
   };
   const initialFolder = folders.find((f) => f.id === initialFolderId) ?? null;
   const [sourceId, setSourceId] = useState<number | null>(initialFolder?.id ?? null);
   // Memorizada: así el orden armónico (abajo) no se recalcula al escribir el nombre del mix
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- listFor solo depende de tracks y folders
-  const source = useMemo(() => listFor(sourceId), [sourceId, tracks, folders]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- listFor solo depende de estos datos
+  const source = useMemo(() => listFor(sourceId), [sourceId, tracks, folders, sortKey, direction, locale]);
   const [name, setName] = useState(initialFolder?.name ?? "mixtape");
   // ¿Lo escribió la persona? Entonces cambiar el origen ya no lo pisa (si vacía el campo, vuelve a ser automático)
   const [nameEdited, setNameEdited] = useState(false);
@@ -84,6 +92,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<Order>("list");
   const [progress, setProgress] = useState<Progress>({ state: "idle" });
+  const abortRef = useRef<AbortController | null>(null); // para el botón "cancelar"
 
   const destination = destinations.find((d) => d.id === destinationId) ?? destinations[0];
   // El orden de exportación es el de la lista (el de la carpeta, si se exporta una) o el armónico.
@@ -98,7 +107,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   const ordered = order !== "list" ? [...chosen, ...source.filter((t) => !selected.has(t.id))] : source;
   const visible = ordered.filter((t) => matchesQuery(`${t.title} ${t.artist}`, query));
   const transitions = compatibleTransitions(chosen);
-  const unanalyzed = chosen.filter((t) => !t.key).length;
+  const unanalyzed = chosen.filter((t) => !t.musicalKey).length;
   const totalSeconds = chosen.reduce((sum, t) => sum + (t.duration ?? 0), 0);
   const estimated = estimateBytes(totalSeconds, format);
   const tooBig = estimated > destination.free;
@@ -122,11 +131,17 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   }
 
   async function handleExport() {
-    setProgress({ state: "running", done: 0, total: chosen.length, title: "" });
+    setProgress({ state: "running", done: 0, total: chosen.length, title: chosen[0].title });
+    // Cancelar = cortar la petición: el servidor lo nota (request.signal) y para la conversión
+    const controller = new AbortController();
+    abortRef.current = controller;
+    let folder = "";
+    let saved = 0;
 
     try {
       const response = await fetch("/api/export", {
         method: "POST",
+        signal: controller.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ids: chosen.map((t) => t.id),
@@ -147,7 +162,6 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
-      let folder = "";
       let finished = false; // ¿llegó el evento final ("done" o "error")?
       for (;;) {
         const { value, done } = await reader.read();
@@ -159,13 +173,21 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
           const event: ExportEvent = JSON.parse(line);
           if (event.type === "done" || event.type === "error") finished = true;
           if (event.type === "start") folder = event.folder;
-          if (event.type === "progress") setProgress({ state: "running", ...event, folder });
-          if (event.type === "done") setProgress({ state: "done", total: event.total, folder: event.folder });
+          if (event.type === "progress") {
+            saved = event.saved;
+            setProgress({ state: "running", ...event, folder });
+          }
+          if (event.type === "done") setProgress({ state: "done", ...event });
           if (event.type === "error") setProgress({ state: "error", message: event.message });
         }
       }
       if (!finished) throw new Error("respuesta cortada");
     } catch {
+      if (controller.signal.aborted) {
+        setProgress({ state: "cancelled", folder: saved > 0 ? folder : "" });
+        router.refresh();
+        return;
+      }
       // El servidor se paró antes o durante la exportación: sin esto se quedaría en "exportando…" para siempre
       setProgress({ state: "error", message: "serverDown" });
       return; // sin servidor, refrescar la página acabaría en la pantalla de error del navegador
@@ -194,7 +216,12 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
             aria-label={t.export.mixNameLabel}
           />
           {running ? (
-            <span className="shrink-0 text-neutral-500">{r(t.export.exporting)}</span>
+            <span className="flex shrink-0 items-baseline gap-4 text-neutral-500">
+              {r(t.export.exporting)}
+              <button onClick={() => abortRef.current?.abort()} className="hover:text-white">
+                {r(t.export.cancel)}
+              </button>
+            </span>
           ) : (
             chosen.length > 0 && (
               <button
@@ -235,6 +262,11 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
               {r(t.export.done(progress.total))}{" "}
               <span className="text-neutral-300">{progress.folder}</span>
             </span>
+            {progress.failed.length > 0 && (
+              <span className="text-red-400">
+                {r(t.export.failed(progress.failed.length))} {progress.failed.join(" · ")}
+              </span>
+            )}
             {format === "m4a" && (
               <span className="text-neutral-600">
                 {r(t.export.ipodHint)}
@@ -243,6 +275,20 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
             <button onClick={() => revealFolder(progress.folder)} className="w-fit hover:text-neutral-300">
               {r(t.export.reveal)}
             </button>
+          </div>
+        )}
+
+        {progress.state === "cancelled" && (
+          <div className="flex flex-col gap-2 text-neutral-500">
+            <span>
+              {r(progress.folder ? t.export.cancelledKept : t.export.cancelled)}{" "}
+              <span className="text-neutral-300">{progress.folder}</span>
+            </span>
+            {progress.folder && (
+              <button onClick={() => revealFolder(progress.folder)} className="w-fit hover:text-neutral-300">
+                {r(t.export.reveal)}
+              </button>
+            )}
           </div>
         )}
 
@@ -305,6 +351,16 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
           </div>
           {/* Qué hace el orden elegido y cómo quedó: cuántos cambios suenan en armonía y qué falta por analizar.
               "En armonía" = de una canción a la siguiente la tonalidad es la misma o vecina en la rueda */}
+          {order === "list" && (
+            <span className="pl-[6.5rem] text-xs text-neutral-600">
+              {r(
+                t.export.sameAsLibrary(
+                  sortKey === "added" ? (folders.length > 0 ? t.sort.folder : t.sort.added) : t.sort[sortKey],
+                ),
+              )}{" "}
+              {direction === "asc" ? "↑" : "↓"}
+            </span>
+          )}
           {order !== "list" && (
             <span className="flex flex-col pl-[6.5rem] text-xs text-neutral-600">
               <span>{r(order === "harmonic" ? t.export.harmonicHint : t.export.wheelHint)}</span>
@@ -387,7 +443,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
                 <span className="min-w-0 flex-1 truncate text-neutral-100">
                   {track.title} <span className="text-neutral-500">· {track.artist}</span>
                 </span>
-                {track.key && <KeyBadge code={track.key} bpm={track.bpm} strength={track.strength} />}
+                {track.musicalKey && <KeyBadge code={track.musicalKey} bpm={track.bpm} strength={track.strength} />}
                 <span className="w-10 text-right tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
               </label>
             </li>
