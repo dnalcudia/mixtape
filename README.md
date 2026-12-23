@@ -142,7 +142,8 @@ La app no tiene usuarios ni contraseñas, así que se protege de otra forma:
   mandarle órdenes (CSRF) ni leer sus respuestas haciéndose pasar por `localhost` (DNS rebinding).
 - Los datos que llegan del navegador se validan, y los comandos externos (yt-dlp, ffmpeg, brew) se lanzan con
   argumentos fijos, nunca con texto libre en una shell.
-- Solo se borran archivos dentro de `data/audio` y `data/covers`.
+- De tu biblioteca solo se borran archivos dentro de `data/audio` y `data/covers`. Al exportar, solo lo que creó esa misma
+  exportación (temporales y canciones a medias): nunca lo que ya había en el USB.
 
 ## Desarrollo
 
