@@ -9,7 +9,7 @@ import { pipeline } from "node:stream/promises";
 import type { StoredTrack } from "./db";
 import { EXPORT_DIR } from "./paths";
 import type { ErrorCode } from "@/i18n/dictionaries";
-import { loudnormFilter, safeFileName, trackFileName, type ExportFormat } from "./exportFormat";
+import { loudnormFilter, safeFileName, trackFileNames, type ExportFormat } from "./exportFormat";
 import { friendlyToolError } from "./friendlyError";
 import { orderedPool } from "./orderedPool";
 
@@ -165,6 +165,7 @@ export async function runExport(opts: ExportOptions, emit: (e: ExportEvent) => v
 
   const temp = await mkdtemp(path.join(tmpdir(), "mixtape-"));
   const playlist = ["#EXTM3U"];
+  const fileNames = trackFileNames(tracks, format);
   const failed: string[] = [];
   const written: string[] = []; // archivos creados en el destino
 
@@ -174,7 +175,7 @@ export async function runExport(opts: ExportOptions, emit: (e: ExportEvent) => v
       CONCURRENCY,
       async (track, i) => {
         signal?.throwIfAborted();
-        const fileName = trackFileName(i + 1, total, track.title, format);
+        const fileName = fileNames[i];
         const file = path.join(temp, fileName);
         await convert(
           track.filePath,
@@ -213,7 +214,7 @@ export async function runExport(opts: ExportOptions, emit: (e: ExportEvent) => v
       await writeFile(path.join(folder, listName), playlist.join("\n") + "\n").catch(() => {});
       written.push(listName);
     }
-    // En FAT32, macOS guarda sus atributos en archivos aparte ("._01 - canción.mp3") y algunos estéreos los muestran como
+    // En FAT32, macOS guarda sus atributos en archivos aparte ("._canción.mp3") y algunos estéreos los muestran como
     // pistas rotas. Se borran al final y no tras cada canción: el hueco lo podría ocupar otra y cambiar el orden.
     for (const name of written) await rm(path.join(folder, `._${name}`), { force: true }).catch(() => {});
   }

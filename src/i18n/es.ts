@@ -204,6 +204,7 @@ const es = {
     order: "orden",
     orderLibrary: "biblioteca",
     orderFolder: "carpeta",
+    sameAsLibrary: (sort: string) => `como en la biblioteca: ${sort}`,
     orderHarmonic: "armónico",
     orderWheel: "por la rueda",
     harmonicHint: "los menos saltos posibles: junta las de tonalidad igual o vecina",

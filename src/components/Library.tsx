@@ -21,10 +21,11 @@ import SelectionBar from "./SelectionBar";
 import SortControl from "./SortControl";
 import KeyAnalyzer from "./KeyAnalyzer";
 import KeyBadge from "./KeyBadge";
+import { saveSort, useSort } from "./useSort";
 import { useLocale, useRuby, useT } from "@/i18n/I18nProvider";
 import type { Dictionary } from "@/i18n/dictionaries";
 import { matchesQuery, normalize } from "@/lib/search";
-import { parseSort, sortTracks, type Sort } from "@/lib/sortTracks";
+import { sortTracks } from "@/lib/sortTracks";
 
 export type LibraryTrack = {
   id: string;
@@ -71,19 +72,6 @@ function setLooseCollapsed(collapsed: boolean) {
   looseListeners.forEach((listener) => listener());
 }
 
-// Orden de la lista ("title:asc"…), también recordado en localStorage. El servidor no lo conoce:
-// pinta el orden por defecto y el navegador aplica el guardado.
-const SORT_KEY = "mixtape:sort";
-const sortListeners = new Set<() => void>();
-function subscribeSort(listener: () => void) {
-  sortListeners.add(listener);
-  return () => sortListeners.delete(listener);
-}
-function saveSort({ key, direction }: Sort) {
-  localStorage.setItem(SORT_KEY, `${key}:${direction}`);
-  sortListeners.forEach((listener) => listener());
-}
-
 // Datos técnicos de cada fila (LUFS, MB): ocultos hasta pasar el ratón o llevar el foco a la fila.
 // hidden (y no opacity-0) para que ocultos no ocupen sitio: ese hueco es del título. En ventana estrecha no salen.
 const TECH_DETAIL = "hidden sm:group-hover:block sm:group-focus-within:block";
@@ -127,14 +115,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
     () => false, // en el servidor
   );
 
-  // Se guarda el texto (un valor simple que no cambia entre lecturas) y se interpreta aquí
-  const sort = parseSort(
-    useSyncExternalStore(
-      subscribeSort,
-      () => localStorage.getItem(SORT_KEY),
-      () => null,
-    ),
-  );
+  const sort = useSort();
 
   const byId = new Map(tracks.map((t) => [t.id, t]));
   const folder = folderId === null ? null : (folders.find((f) => f.id === folderId) ?? null);

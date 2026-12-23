@@ -198,6 +198,7 @@ const en: Dictionary = {
     order: "order",
     orderLibrary: "library",
     orderFolder: "folder",
+    sameAsLibrary: (sort) => `same as in the library: ${sort}`,
     orderHarmonic: "harmonic",
     orderWheel: "around the wheel",
     harmonicHint: "as few jumps as possible: groups songs in the same or a neighboring key",

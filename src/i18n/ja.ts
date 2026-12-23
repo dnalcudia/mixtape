@@ -199,6 +199,7 @@ const ja: Dictionary = {
     order: "曲順",
     orderLibrary: "ライブラリ順",
     orderFolder: "フォルダ順",
+    sameAsLibrary: (sort) => `ライブラリと同じ並び順：${sort}`,
     orderHarmonic: "ハーモニック",
     orderWheel: "ホイール順",
     harmonicHint: "キーの飛びをできるだけ減らします：同じキーや隣のキーの曲をまとめます",

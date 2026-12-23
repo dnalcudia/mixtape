@@ -17,7 +17,7 @@ y SQLite como proyecto para aprender.
 - **Biblioteca**: escucha las canciones (con aleatorio, fundido entre canciones y ondas que siguen la música),
   ordénalas, búscalas y organízalas en carpetas. Una playlist descargada se convierte en carpeta.
 - **Exportar**:
-  - **USB**: MP3, nombres de archivo compatibles con FAT32, orden numérico y lista `.m3u`.
+  - **USB**: MP3, nombres de archivo compatibles con FAT32, en el orden de tu biblioteca y con lista `.m3u8`.
   - **iPod**: M4A (AAC) en una carpeta para sincronizar con Finder / Música.
   - Volumen igualado a −14 LUFS para que no haya saltos entre canciones.
 - **Herramientas**: comprueba e instala o actualiza yt-dlp y ffmpeg desde la propia app.

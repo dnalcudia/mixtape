@@ -27,10 +27,22 @@ export function safeFileName(text: string): string {
   return name || "sin título";
 }
 
-// "03 - mezcal.mp3": el número delante hace que el coche respete el orden.
-export function trackFileName(position: number, total: number, title: string, format: ExportFormat): string {
-  const digits = Math.max(2, String(total).length);
-  return `${String(position).padStart(digits, "0")} - ${safeFileName(title)}.${format}`;
+// Nombre de cada archivo: "mezcal.mp3", sin número delante. El orden lo dan la posición en que se graban, la etiqueta
+// de pista y el .m3u8.
+// Dos canciones con el mismo título se pisarían: la segunda lleva también el artista y, si hace falta, un "(2)".
+// FAT32 y macOS no distinguen mayúsculas, así que "Hola" y "HOLA" también chocan.
+export function trackFileNames(tracks: { title: string; artist: string }[], format: ExportFormat): string[] {
+  const used = new Set<string>();
+  return tracks.map(({ title, artist }) => {
+    const base = safeFileName(title);
+    const full = artist ? safeFileName(`${title} - ${artist}`) : base;
+    let name = base;
+    const taken = () => used.has(name.normalize("NFC").toLowerCase());
+    if (taken()) name = full;
+    for (let n = 2; taken(); n++) name = `${full} (${n})`;
+    used.add(name.normalize("NFC").toLowerCase());
+    return `${name}.${format}`;
+  });
 }
 
 // Segunda pasada de loudnorm: con las mediciones de la descarga aplica una ganancia uniforme

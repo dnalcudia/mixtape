@@ -9,7 +9,9 @@ import type { Destination, ExportEvent } from "@/lib/exporter"; // solo tipos: n
 import { matchesQuery } from "@/lib/search";
 import { compatibleTransitions, harmonicOrder, wheelOrder } from "@/lib/camelot";
 import KeyBadge from "./KeyBadge";
-import { useRuby, useT } from "@/i18n/I18nProvider";
+import { useSort } from "./useSort";
+import { libraryOrder, sortTracks } from "@/lib/sortTracks";
+import { useLocale, useRuby, useT } from "@/i18n/I18nProvider";
 import { translateError } from "@/i18n/dictionaries";
 import { revealFolder } from "@/app/export/actions";
 import { EmptyLibrary } from "./Library";
@@ -19,13 +21,13 @@ type ExportTrack = {
   title: string;
   artist: string;
   duration: number | null;
-  key: string | null; // tonalidad (código Camelot), null = sin analizar
+  musicalKey: string | null; // tonalidad (código Camelot), null = sin analizar
   bpm: number | null;
   strength: number | null; // confianza del análisis
 };
 
 // Orden de exportación:
-// - "list": el de la carpeta o la biblioteca
+// - "list": el que tiene ahora la carpeta (o la biblioteca) en su pantalla
 // - "harmonic": los menos saltos de tonalidad posibles (junta las de tonalidad igual o parecida)
 // - "wheel": recorre la rueda de Camelot hora a hora (la tonalidad va cambiando poco a poco)
 type Order = "list" | "harmonic" | "wheel";
@@ -62,16 +64,21 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   const r = useRuby();
   const router = useRouter();
   const byId = new Map(tracks.map((t) => [t.id, t]));
-  // "Desde": toda la biblioteca (null) o una carpeta, con sus canciones en el orden de la carpeta
+  const locale = useLocale();
+  const { key: sortKey, direction } = useSort(); // el orden elegido en la biblioteca
+  // "Desde": toda la biblioteca (null) o una carpeta, con sus canciones en el orden en que se ven allí
   const listFor = (folderId: number | null): ExportTrack[] => {
     const folder = folders.find((f) => f.id === folderId);
-    return folder ? folder.trackIds.flatMap((id) => byId.get(id) ?? []) : tracks;
+    const sort = { key: sortKey, direction };
+    return folder
+      ? sortTracks(folder.trackIds.flatMap((id) => byId.get(id) ?? []), sort, locale)
+      : libraryOrder(tracks, folders, sort, locale);
   };
   const initialFolder = folders.find((f) => f.id === initialFolderId) ?? null;
   const [sourceId, setSourceId] = useState<number | null>(initialFolder?.id ?? null);
   // Memorizada: así el orden armónico (abajo) no se recalcula al escribir el nombre del mix
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- listFor solo depende de tracks y folders
-  const source = useMemo(() => listFor(sourceId), [sourceId, tracks, folders]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- listFor solo depende de estos datos
+  const source = useMemo(() => listFor(sourceId), [sourceId, tracks, folders, sortKey, direction, locale]);
   const [name, setName] = useState(initialFolder?.name ?? "mixtape");
   // ¿Lo escribió la persona? Entonces cambiar el origen ya no lo pisa (si vacía el campo, vuelve a ser automático)
   const [nameEdited, setNameEdited] = useState(false);
@@ -100,7 +107,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   const ordered = order !== "list" ? [...chosen, ...source.filter((t) => !selected.has(t.id))] : source;
   const visible = ordered.filter((t) => matchesQuery(`${t.title} ${t.artist}`, query));
   const transitions = compatibleTransitions(chosen);
-  const unanalyzed = chosen.filter((t) => !t.key).length;
+  const unanalyzed = chosen.filter((t) => !t.musicalKey).length;
   const totalSeconds = chosen.reduce((sum, t) => sum + (t.duration ?? 0), 0);
   const estimated = estimateBytes(totalSeconds, format);
   const tooBig = estimated > destination.free;
@@ -344,6 +351,16 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
           </div>
           {/* Qué hace el orden elegido y cómo quedó: cuántos cambios suenan en armonía y qué falta por analizar.
               "En armonía" = de una canción a la siguiente la tonalidad es la misma o vecina en la rueda */}
+          {order === "list" && (
+            <span className="pl-[6.5rem] text-xs text-neutral-600">
+              {r(
+                t.export.sameAsLibrary(
+                  sortKey === "added" ? (folders.length > 0 ? t.sort.folder : t.sort.added) : t.sort[sortKey],
+                ),
+              )}{" "}
+              {direction === "asc" ? "↑" : "↓"}
+            </span>
+          )}
           {order !== "list" && (
             <span className="flex flex-col pl-[6.5rem] text-xs text-neutral-600">
               <span>{r(order === "harmonic" ? t.export.harmonicHint : t.export.wheelHint)}</span>
@@ -426,7 +443,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
                 <span className="min-w-0 flex-1 truncate text-neutral-100">
                   {track.title} <span className="text-neutral-500">· {track.artist}</span>
                 </span>
-                {track.key && <KeyBadge code={track.key} bpm={track.bpm} strength={track.strength} />}
+                {track.musicalKey && <KeyBadge code={track.musicalKey} bpm={track.bpm} strength={track.strength} />}
                 <span className="w-10 text-right tabular-nums text-neutral-500">{formatDuration(track.duration)}</span>
               </label>
             </li>

@@ -42,6 +42,24 @@ export function sortTracks<T extends Sortable>(tracks: T[], { key, direction }: 
   });
 }
 
+// Toda la biblioteca tal como se ve en ella: una carpeta detrás de otra, cada una en su orden, y al final las sueltas.
+// Una canción que está en varias carpetas sale solo la primera vez.
+export function libraryOrder<T extends Sortable & { id: string }>(
+  tracks: T[],
+  folders: { trackIds: string[] }[],
+  sort: Sort,
+  locale: Locale = "es",
+): T[] {
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  const inFolders = new Set(folders.flatMap((f) => f.trackIds));
+  const groups = [
+    ...folders.map((f) => f.trackIds.flatMap((id) => byId.get(id) ?? [])),
+    tracks.filter((t) => !inFolders.has(t.id)),
+  ];
+  // Un Set conserva el orden en que entran las cosas y descarta las repetidas
+  return [...new Set(groups.flatMap((group) => sortTracks(group, sort, locale)))];
+}
+
 // Lee un orden guardado (texto de localStorage) y lo valida: cualquier cosa rara → orden por defecto.
 export function parseSort(saved: string | null): Sort {
   const [key, direction] = (saved ?? "").split(":");

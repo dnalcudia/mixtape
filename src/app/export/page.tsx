@@ -31,7 +31,7 @@ async function ExportContent({ searchParams }: Pick<PageProps<"/export">, "searc
         title: t.title,
         artist: t.artist,
         duration: t.duration,
-        key: t.musicalKey,
+        musicalKey: t.musicalKey,
         bpm: t.bpm,
         strength: t.keyStrength,
       }))}
