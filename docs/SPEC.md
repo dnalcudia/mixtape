@@ -318,7 +318,8 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Fila con un gesto principal y uno secundario: portada o título = escuchar; ↓ = descargar. En el sitio de ↓ se ve lo que
      pasa: × cancela, ✓ guardada, ↻ reintenta. "elegir varias" enseña las casillas; editar el nombre y abrir en YouTube, en "⋯".
    - **Escuchar antes**: avance oficial de 30 s de Apple (`preview.ts`), solo si coinciden título, artista y duración (±4 s).
-     Se envían título y artista a Apple al pulsar, nunca antes. Lo que sonaba se calla con suavidad y vuelve al terminar.
+     Se envían título y artista a Apple al pulsar, nunca antes. Entra y sale con fundidos
+     (0,9 s al empezar, 0,5 s al pararlo, 2,5 s al final), cruzados con lo que sonaba, que vuelve al terminar.
      Descartado: el audio de YouTube (9 s: obliga a esperar) y su reproductor incrustado (bloqueado en 3 de 5 canciones).
    - **"guardar en: …"**: la carpeta de destino, recordada en localStorage; se puede crear una ahí mismo. Una playlist sigue
      yendo a su propia carpeta. Si la carpeta se borra a mitad, la canción queda suelta.

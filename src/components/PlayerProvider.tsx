@@ -95,7 +95,10 @@ export const CROSSFADE_OPTIONS = [0, 3, 6, 10];
 const CROSSFADE_KEY = "mixtape:crossfade";
 const QUICK_FADE = 1; // al saltar a mano: un fundido corto, para que no corte de golpe
 const SEEK_STEP = 5; // segundos que saltan ← y →
-const DUCK = 0.3; // lo que tarda en callarse (y en volver) lo que sonaba al escuchar un avance
+// Fundidos de los avances (segundos)
+const PREVIEW_IN = 0.9; // al empezar: el avance sube mientras se calla lo que sonaba
+const PREVIEW_OUT = 0.5; // al pararlo a mano o pasar a otro
+const PREVIEW_END = 2.5; // al llegar al final de los 30 s
 const PREVIEW_LUFS = -9; // los avances no se miden: es lo habitual en música comercial
 const CLOSE_FADE = 0.6; // al cerrar el reproductor con ×: la música se apaga suave
 const crossfadeListeners = new Set<() => void>();
@@ -147,6 +150,8 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   const [preview, setPreview] = useState<Preview | null>(null);
   const previewRef = useRef<HTMLAudioElement | null>(null);
   const resumeRef = useRef(false); // al terminar el avance, ¿sigue lo que sonaba?
+  const previewGainRef = useRef<GainNode | null>(null);
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null); // lo que pasa cuando el avance se ha callado
   const duckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [source, setSource] = useState<string | null>(null);
   const [shuffleOn, setShuffleOn] = useState(false);
@@ -199,8 +204,10 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
         return gain;
       });
       const previewLevel = context.createGain();
+      const previewGain = context.createGain(); // sus fundidos
       previewLevel.gain.value = levelGain(PREVIEW_LUFS);
-      context.createMediaElementSource(previewRef.current!).connect(previewLevel).connect(analyser);
+      context.createMediaElementSource(previewRef.current!).connect(previewLevel).connect(previewGain).connect(analyser);
+      previewGainRef.current = previewGain;
       audioContextRef.current = context;
       analyserRef.current = analyser;
     }
@@ -221,44 +228,66 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     });
   }
 
+  // Lleva un volumen hasta "value" poco a poco, desde donde esté (aunque haya otro fundido a medias)
+  function ramp({ gain }: GainNode, value: number, seconds: number) {
+    const now = audioContextRef.current!.currentTime;
+    const from = gain.value;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(from, now);
+    gain.linearRampToValueAtTime(value, now + seconds);
+  }
+
   // ── Avances ── Suenan aparte, sin tocar la cola: lo que sonaba se calla con suavidad y vuelve al terminar.
   function togglePreview(track: PreviewTrack) {
     if (preview?.id === track.id && preview.state !== "missing") return stopPreview();
     connectGraph();
-    const audio = previewRef.current!;
-    const { title, artist, duration } = track;
-    audio.src = `/api/preview?${new URLSearchParams({ title, artist, duration: String(duration ?? "") })}`;
     setPreview({ id: track.id, state: "loading" });
-    audio.play().catch(() => {}); // si no hay avance, llega por onError
+    const { title, artist, duration } = track;
+    fadeOutPreview(PREVIEW_OUT / 2, () => {
+      const audio = previewRef.current!;
+      previewGainRef.current!.gain.cancelScheduledValues(0);
+      previewGainRef.current!.gain.value = 0; // sube en onPreviewPlaying, cuando ya suena de verdad
+      audio.src = `/api/preview?${new URLSearchParams({ title, artist, duration: String(duration ?? "") })}`;
+      audio.play().catch(() => {}); // si no hay avance, llega por onError
+    });
+  }
+
+  // Calla el avance que suene y después hace lo siguiente (enseguida, si no sonaba ninguno)
+  function fadeOutPreview(seconds: number, then: () => void) {
+    if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+    previewTimerRef.current = null;
+    if (!previewRef.current || previewRef.current.paused) return then();
+    ramp(previewGainRef.current!, 0, seconds);
+    previewTimerRef.current = setTimeout(then, seconds * 1000);
   }
 
   // Ya suena el avance: ahora sí se calla lo demás (antes no, por si no hay avance)
   function onPreviewPlaying() {
-    setPreview((current) => current && { ...current, state: "playing" });
+    if (preview?.state !== "loading") return;
+    setPreview({ ...preview, state: "playing" });
+    ramp(previewGainRef.current!, 1, PREVIEW_IN);
     const main = activeAudio();
     if (!main || main.paused || closeTimerRef.current || resumeRef.current) return;
     finishFade();
     resumeRef.current = true;
-    rampActive(0);
-    duckTimerRef.current = setTimeout(() => main.pause(), DUCK * 1000);
+    ramp(gainsRef.current[activeRef.current], 0, PREVIEW_IN);
+    duckTimerRef.current = setTimeout(() => main.pause(), PREVIEW_IN * 1000);
   }
 
-  function rampActive(value: number) {
-    const now = audioContextRef.current!.currentTime;
-    const { gain } = gainsRef.current[activeRef.current];
-    gain.cancelScheduledValues(now);
-    gain.setValueAtTime(gain.value, now);
-    gain.linearRampToValueAtTime(value, now + DUCK);
+  // Cerca del final se va apagando, y lo que sonaba vuelve por debajo
+  function onPreviewTime(audio: HTMLAudioElement) {
+    const left = audio.duration - audio.currentTime;
+    if (preview?.state === "playing" && left <= PREVIEW_END) stopPreview(true, Math.max(left, 0.2));
   }
 
-  function stopPreview(resume = true) {
+  function stopPreview(resume = true, seconds = PREVIEW_OUT) {
     if (duckTimerRef.current) clearTimeout(duckTimerRef.current);
-    previewRef.current?.pause();
     setPreview(null);
+    fadeOutPreview(seconds, () => previewRef.current?.pause());
     if (!resumeRef.current) return;
     resumeRef.current = false;
     if (!resume) return;
-    rampActive(1);
+    ramp(gainsRef.current[activeRef.current], 1, Math.max(seconds, PREVIEW_IN));
     activeAudio()?.play().catch(() => setPlaying(false));
   }
 
@@ -587,7 +616,8 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
       <audio
         ref={previewRef}
         onPlaying={onPreviewPlaying}
-        onEnded={() => stopPreview()}
+        onTimeUpdate={(e) => onPreviewTime(e.currentTarget)}
+        onEnded={() => preview && stopPreview()}
         onError={() => {
           stopPreview();
           if (preview) setPreview({ id: preview.id, state: "missing" });
