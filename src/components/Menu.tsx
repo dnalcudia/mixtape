@@ -10,13 +10,15 @@ type Props = {
   className?: string; // del botón
   openClassName?: string; // del botón, con el menú abierto
   up?: boolean; // siempre hacia arriba (en el reproductor)
+  align?: "left" | "right"; // qué borde del panel coincide con el del botón
+  panelClassName?: string;
   children: (close: () => void) => React.ReactNode;
 };
 
 const ITEMS = "button:not(:disabled), a[href]";
 const ROOM = 300; // sitio que se reserva para abrirlo hacia abajo: el menú más alto y el reproductor
 
-export default function Menu({ trigger, label, className = "", openClassName = "text-white", up = false, children }: Props) {
+export default function Menu({ trigger, label, className = "", openClassName = "text-white", up = false, align = "right", panelClassName = "", children }: Props) {
   const [open, setOpen] = useState<"up" | "down" | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -74,7 +76,7 @@ export default function Menu({ trigger, label, className = "", openClassName = "
         <div
           ref={panelRef}
           role="menu"
-          className={`animate-pop absolute right-0 z-30 w-max min-w-44 rounded-xl border border-neutral-800 bg-neutral-950 p-1 text-left shadow-[0_16px_48px_-12px_rgba(0,0,0,0.9)] ${open === "up" ? "bottom-full mb-2 [transform-origin:bottom_right]" : "top-full mt-2 [transform-origin:top_right]"}`}
+          className={`animate-pop absolute ${align === "left" ? "left-0" : "right-0"} z-30 w-max min-w-44 rounded-xl border border-neutral-800 bg-neutral-950 p-1 text-left shadow-[0_16px_48px_-12px_rgba(0,0,0,0.9)] ${open === "up" ? "bottom-full mb-2 [transform-origin:bottom_right]" : "top-full mt-2 [transform-origin:top_right]"} ${panelClassName}`}
         >
           {children(close)}
         </div>

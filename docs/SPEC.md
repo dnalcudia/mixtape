@@ -314,3 +314,15 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Erratas: si no hay nada escrito tal cual, se perdona una letra por palabra (dos en las de 8 o más; ninguna en las de
      menos de 4). Vale para YouTube Music, la biblioteca y exportar.
    - "/" lleva al buscador de la pantalla. La búsqueda se conserva al cambiar de pantalla (lo hace Next).
+22. **Proceso de descarga** (encontrar, confirmar, guardar):
+   - Fila con un gesto principal y uno secundario: portada o título = escuchar; ↓ = descargar. En el sitio de ↓ se ve lo que
+     pasa: × cancela, ✓ guardada, ↻ reintenta. "elegir varias" enseña las casillas; editar el nombre y abrir en YouTube, en "⋯".
+   - **Escuchar antes**: avance oficial de 30 s de Apple (`preview.ts`), solo si coinciden título, artista y duración (±4 s).
+     Se envían título y artista a Apple al pulsar, nunca antes. Lo que sonaba se calla con suavidad y vuelve al terminar.
+     Descartado: el audio de YouTube (9 s: obliga a esperar) y su reproductor incrustado (bloqueado en 3 de 5 canciones).
+   - **"guardar en: …"**: la carpeta de destino, recordada en localStorage; se puede crear una ahí mismo. Una playlist sigue
+     yendo a su propia carpeta. Si la carpeta se borra a mitad, la canción queda suelta.
+   - **Cola en la navegación**: cuántas quedan, en toda la app; al pulsar, la lista con cancelar y reintentar. Cancelar para
+     yt-dlp y borra lo descargado a medias.
+   - Al abrir: cursor en el campo (si no suena nada) y las 6 últimas búsquedas, guardadas solo en el navegador.
+   - Teclado: ↑ ↓ por los resultados, espacio escucha, Enter descarga.

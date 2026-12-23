@@ -2,8 +2,9 @@
 // Navegación. Es de cliente porque usePathname (saber en qué página estamos) solo existe en el navegador.
 // Junto a "mixtape", el selector de idioma: "es · en · ja" y, en japonés, el interruptor "ふりがな".
 
-import { useTransition } from "react";
+import { Fragment, useTransition } from "react";
 import Link from "next/link";
+import DownloadQueue from "./DownloadQueue";
 import { usePathname } from "next/navigation";
 import { setLocale } from "@/app/actions/locale";
 import { useFurigana, useLocale, useRuby, useT } from "@/i18n/I18nProvider";
@@ -27,7 +28,7 @@ export default function Nav() {
   return (
     // viewTransitionName: la navegación es un elemento aparte en la animación y se queda quieta (ver globals.css)
     <nav
-      className="mx-auto flex w-full max-w-2xl flex-wrap items-baseline gap-x-6 gap-y-4 px-6 pt-20 pb-16 text-sm"
+      className="relative z-20 mx-auto flex w-full max-w-2xl flex-wrap items-baseline gap-x-6 gap-y-4 px-6 pt-20 pb-16 text-sm"
       style={{ viewTransitionName: "site-header" }}
     >
       <span className="text-neutral-500">mixtape</span>
@@ -67,14 +68,16 @@ export default function Nav() {
         {links.map((link, i) => (
           // <Link> navega sin recargar la página entera (solo cambia el contenido).
           // transitionTypes: una pestaña a la derecha desliza hacia delante; a la izquierda, hacia atrás.
+          <Fragment key={link.href}>
           <Link
-            key={link.href}
             href={link.href}
             transitionTypes={i > current ? ["nav-forward"] : i < current ? ["nav-back"] : []}
             className={i === current ? "text-neutral-100" : "text-neutral-600 hover:text-neutral-300"}
           >
             {r(link.label)}
           </Link>
+          {link.href === "/" && <span className="-ml-4 empty:hidden"><DownloadQueue /></span>}
+          </Fragment>
         ))}
       </span>
     </nav>

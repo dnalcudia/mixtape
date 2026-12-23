@@ -1,6 +1,7 @@
 // Descarga con yt-dlp y medición de volumen con ffmpeg. Solo servidor.
 // Usa `spawn` (no execFile) para leer la salida mientras el programa sigue corriendo.
 import { spawn } from "node:child_process";
+import { readdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { AUDIO_DIR } from "./paths";
 import { friendlyToolError } from "./friendlyError";
@@ -21,8 +22,12 @@ export type Loudness = {
 
 type DownloadResult = { filePath: string; codec: string };
 
-// Descarga el mejor audio sin convertirlo. onProgress recibe 0–100.
-export function downloadAudio(url: string, onProgress: (percent: number) => void): Promise<DownloadResult> {
+// Descarga el mejor audio sin convertirlo. onProgress recibe 0–100. signal: para cancelarla a medias.
+export function downloadAudio(
+  url: string,
+  onProgress: (percent: number) => void,
+  signal: AbortSignal,
+): Promise<DownloadResult> {
   const args = [
     "-f",
     "bestaudio", // la mejor pista de audio (normalmente Opus ~160 kbps)
@@ -41,7 +46,7 @@ export function downloadAudio(url: string, onProgress: (percent: number) => void
   ];
 
   return new Promise((resolve, reject) => {
-    const child = spawn("yt-dlp", args);
+    const child = spawn("yt-dlp", args, { signal }); // al cancelar, Node termina el proceso
     let filePath = "";
     let stderr = "";
 
@@ -67,6 +72,12 @@ export function downloadAudio(url: string, onProgress: (percent: number) => void
       resolve({ filePath, codec: ext === "m4a" ? "aac" : ext });
     });
   });
+}
+
+// Borra lo que dejó una descarga cancelada (<id>.webm.part, <id>.opus…). El id ya está validado: 11 letras, sin rutas.
+export async function removeDownload(id: string): Promise<void> {
+  const files = (await readdir(AUDIO_DIR)).filter((name) => name.startsWith(`${id}.`));
+  await Promise.all(files.map((name) => unlink(path.join(AUDIO_DIR, name)).catch(() => {})));
 }
 
 // Primera pasada de loudnorm: analiza la canción sin escribir nada (-f null).

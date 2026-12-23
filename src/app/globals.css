@@ -291,6 +291,15 @@ details[open]::details-content {
   pointer-events: none; /* con el dedo, el primer toque solo despierta la pantalla */
   transition-duration: 900ms;
 }
+/* Línea sobre la portada mientras suena un avance de 30 s */
+@keyframes preview-line {
+  from {
+    transform: scaleX(0);
+  }
+}
+.preview-line {
+  animation: preview-line 30s linear;
+}
 .animate-fade {
   animation: fade-in 300ms ease;
 }

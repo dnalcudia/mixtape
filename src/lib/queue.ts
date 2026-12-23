@@ -5,19 +5,30 @@
 // - si paras el servidor, lo pendiente se pierde (lo ya descargado queda en SQLite).
 import { EventEmitter } from "node:events";
 import { analyzeFile } from "./analysis";
-import { downloadAudio, measureLoudness } from "./audio";
+import { downloadAudio, measureLoudness, removeDownload } from "./audio";
 import { findCover } from "./covers";
-import { addTracksToPlaylist, ensureSourcePlaylist, hasTrack, nextPosition, saveTrack, saveTrackKey } from "./db";
+import {
+  addTracksToPlaylist,
+  ensureSourcePlaylist,
+  hasTrack,
+  nextPosition,
+  playlistExists,
+  saveTrack,
+  saveTrackKey,
+} from "./db";
 import type { QueueJob, Track } from "./types";
+
+// A qué carpeta van: la de una playlist de YouTube (se crea la primera vez) o una de las tuyas
+export type Destination = { sourceId: string; name: string } | { folderId: number };
 
 const CONCURRENCY = 2; // descargas simultáneas (más puede hacer que YouTube limite)
 
 class DownloadQueue {
   private jobs = new Map<string, QueueJob>(); // Map conserva el orden de inserción
   private tracks = new Map<string, Track>();
-  // Si la canción vino de una playlist: a qué carpeta va y en qué posición (el orden de la playlist)
+  // A qué carpeta va cada canción y en qué posición
   private destinations = new Map<string, { playlistId: number; position: number }>();
-  private running = 0;
+  private running = new Map<string, AbortController>(); // las que se están procesando y cómo cancelarlas
   // Avisa a quien escuche (las conexiones SSE) cada vez que algo cambia.
   readonly events = new EventEmitter();
 
@@ -30,9 +41,13 @@ class DownloadQueue {
   }
 
   // Añade canciones. Las ya descargadas o ya en cola no se repiten.
-  // Con playlist, todas van a su carpeta (creada la primera vez); las que ya estaban en la biblioteca, al momento.
-  add(tracks: Track[], playlist?: { sourceId: string; name: string }): void {
-    const playlistId = playlist ? ensureSourcePlaylist(playlist.sourceId, playlist.name) : null;
+  // Con destino, todas van a esa carpeta; las que ya estaban en la biblioteca, al momento.
+  add(tracks: Track[], destination?: Destination): void {
+    const playlistId = !destination
+      ? null
+      : "folderId" in destination
+        ? destination.folderId
+        : ensureSourcePlaylist(destination.sourceId, destination.name);
     const start = playlistId ? nextPosition(playlistId) : 0;
 
     tracks.forEach((track, i) => {
@@ -60,10 +75,28 @@ class DownloadQueue {
     this.next();
   }
 
+  // Cancela una que espera o que se está descargando: se borra lo descargado y desaparece de la lista.
+  cancel(id: string): void {
+    const job = this.jobs.get(id);
+    if (!job || !["queued", "downloading", "measuring"].includes(job.status)) return;
+    this.jobs.delete(id);
+    this.destinations.delete(id);
+    this.running.get(id)?.abort();
+    this.changed();
+  }
+
+  // Vuelve a intentar una que falló, con el mismo título y la misma carpeta.
+  retry(id: string): void {
+    const track = this.tracks.get(id);
+    if (track && this.jobs.get(id)?.status === "error") this.add([track]);
+  }
+
   // Quita de la lista lo terminado (hechas, saltadas y con error).
   clearFinished(): void {
     for (const [id, job] of this.jobs) {
-      if (["done", "skipped", "error"].includes(job.status)) this.jobs.delete(id);
+      if (!["done", "skipped", "error"].includes(job.status)) continue;
+      this.jobs.delete(id);
+      this.destinations.delete(id);
     }
     this.changed();
   }
@@ -82,30 +115,33 @@ class DownloadQueue {
 
   // Arranca trabajos mientras haya hueco.
   private next(): void {
-    while (this.running < CONCURRENCY) {
-      const job = [...this.jobs.values()].find((j) => j.status === "queued");
+    while (this.running.size < CONCURRENCY) {
+      // Si se canceló y se volvió a pedir enseguida, espera a que termine de cerrarse la anterior (usan el mismo archivo)
+      const job = [...this.jobs.values()].find((j) => j.status === "queued" && !this.running.has(j.id));
       if (!job) return;
-      this.running++;
-      this.process(job.id).finally(() => {
-        this.running--;
+      const controller = new AbortController();
+      this.running.set(job.id, controller);
+      this.process(job.id, controller.signal).finally(() => {
+        this.running.delete(job.id);
         this.next();
       });
     }
   }
 
-  private async process(id: string): Promise<void> {
+  private async process(id: string, signal: AbortSignal): Promise<void> {
     const track = this.tracks.get(id)!;
     try {
       this.update(id, { status: "downloading", progress: 0 });
 
       // El progreso llega muchas veces por segundo: solo avisamos si sube al menos 1 %.
       let last = 0;
-      const { filePath, codec } = await downloadAudio(track.url, (percent) => {
-        if (percent - last >= 1 || percent === 100) {
-          last = percent;
-          this.update(id, { progress: percent });
-        }
-      });
+      const onProgress = (percent: number) => {
+        if (signal.aborted || (percent - last < 1 && percent !== 100)) return;
+        last = percent;
+        this.update(id, { progress: percent });
+      };
+      const { filePath, codec } = await downloadAudio(track.url, onProgress, signal);
+      signal.throwIfAborted();
 
       this.update(id, { status: "measuring", progress: 100 });
       // A la vez, tonalidad y BPM: tarda menos que medir el volumen, así que no alarga la descarga.
@@ -117,6 +153,8 @@ class DownloadQueue {
           return null;
         }),
       ]);
+
+      signal.throwIfAborted(); // cancelada mientras se analizaba: no llega a la biblioteca
 
       saveTrack({
         id,
@@ -131,12 +169,15 @@ class DownloadQueue {
       if (analysis) saveTrackKey(id, analysis.key, analysis.strength, analysis.bpm);
       const destination = this.destinations.get(id);
       if (destination) {
-        addTracksToPlaylist(destination.playlistId, [id], destination.position);
+        // La carpeta se pudo borrar mientras tanto: entonces queda suelta
+        if (playlistExists(destination.playlistId))
+          addTracksToPlaylist(destination.playlistId, [id], destination.position);
         this.destinations.delete(id);
       }
       await findCover({ id, title: track.title, artist: track.artist }); // si no aparece, la canción queda igual de lista
-      this.update(id, { status: "done" });
+      if (!signal.aborted) this.update(id, { status: "done" });
     } catch (err) {
+      if (signal.aborted) return hasTrack(id) ? undefined : removeDownload(id);
       this.update(id, { status: "error", error: (err as Error).message });
     }
   }

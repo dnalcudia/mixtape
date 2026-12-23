@@ -14,6 +14,13 @@ const titleKey = (title: string) =>
   clean(title);
 const artistKeys = (artist: string) => artist.split(/,|&| x /i).map(clean).filter(Boolean);
 
+// ¿Son la misma canción? Mismo título y algún artista en común
+type Named = { title: string; artist: string };
+export function sameSong(a: Named, b: Named): boolean {
+  const artists = new Set(artistKeys(a.artist));
+  return titleKey(a.title) === titleKey(b.title) && artistKeys(b.artist).some((artist) => artists.has(artist));
+}
+
 // Prepara la biblioteca una vez y devuelve la función que busca en ella: la misma canción por id o, si no, una con el
 // mismo título y algún artista en común (la misma, bajada de otro sitio).
 export function createOwnedLookup(library: OwnedTrack[]): (track: OwnedTrack) => OwnedTrack | null {
@@ -26,8 +33,6 @@ export function createOwnedLookup(library: OwnedTrack[]): (track: OwnedTrack) =>
   return (track) => {
     const same = byId.get(track.id);
     if (same) return same;
-    const artists = new Set(artistKeys(track.artist));
-    const candidates = byTitle.get(titleKey(track.title)) ?? [];
-    return candidates.find((mine) => artistKeys(mine.artist).some((artist) => artists.has(artist))) ?? null;
+    return byTitle.get(titleKey(track.title))?.find((mine) => sameSong(mine, track)) ?? null;
   };
 }

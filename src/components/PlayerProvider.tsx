@@ -29,7 +29,14 @@ export type PlayerTrack = {
   coverHue: number | null; // tono de la portada (0–359), null = sin color
 };
 
+// Escuchar 30 segundos de un resultado del buscador
+type PreviewTrack = { id: string; title: string; artist: string; duration: number | null };
+export type Preview = { id: string; state: "loading" | "playing" | "missing" };
+
 type PlayerContextValue = {
+  preview: Preview | null;
+  togglePreview: (track: PreviewTrack) => void;
+  stopPreview: () => void;
   currentId: string | null;
   playing: boolean;
   shuffleOn: boolean;
@@ -88,6 +95,8 @@ export const CROSSFADE_OPTIONS = [0, 3, 6, 10];
 const CROSSFADE_KEY = "mixtape:crossfade";
 const QUICK_FADE = 1; // al saltar a mano: un fundido corto, para que no corte de golpe
 const SEEK_STEP = 5; // segundos que saltan ← y →
+const DUCK = 0.3; // lo que tarda en callarse (y en volver) lo que sonaba al escuchar un avance
+const PREVIEW_LUFS = -9; // los avances no se miden: es lo habitual en música comercial
 const CLOSE_FADE = 0.6; // al cerrar el reproductor con ×: la música se apaga suave
 const crossfadeListeners = new Set<() => void>();
 function subscribeCrossfade(listener: () => void) {
@@ -135,6 +144,10 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   const [order, setOrder] = useState<PlayerTrack[]>([]); // la misma cola en el orden de la lista
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const previewRef = useRef<HTMLAudioElement | null>(null);
+  const resumeRef = useRef(false); // al terminar el avance, ¿sigue lo que sonaba?
+  const duckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [source, setSource] = useState<string | null>(null);
   const [shuffleOn, setShuffleOn] = useState(false);
   const [fadeSeconds, setFadeSeconds] = useState(0); // el fundido con el que entró la actual: la portada dura lo mismo
@@ -185,6 +198,9 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
         levelsRef.current.push(level);
         return gain;
       });
+      const previewLevel = context.createGain();
+      previewLevel.gain.value = levelGain(PREVIEW_LUFS);
+      context.createMediaElementSource(previewRef.current!).connect(previewLevel).connect(analyser);
       audioContextRef.current = context;
       analyserRef.current = analyser;
     }
@@ -205,11 +221,53 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     });
   }
 
+  // ── Avances ── Suenan aparte, sin tocar la cola: lo que sonaba se calla con suavidad y vuelve al terminar.
+  function togglePreview(track: PreviewTrack) {
+    if (preview?.id === track.id && preview.state !== "missing") return stopPreview();
+    connectGraph();
+    const audio = previewRef.current!;
+    const { title, artist, duration } = track;
+    audio.src = `/api/preview?${new URLSearchParams({ title, artist, duration: String(duration ?? "") })}`;
+    setPreview({ id: track.id, state: "loading" });
+    audio.play().catch(() => {}); // si no hay avance, llega por onError
+  }
+
+  // Ya suena el avance: ahora sí se calla lo demás (antes no, por si no hay avance)
+  function onPreviewPlaying() {
+    setPreview((current) => current && { ...current, state: "playing" });
+    const main = activeAudio();
+    if (!main || main.paused || closeTimerRef.current || resumeRef.current) return;
+    finishFade();
+    resumeRef.current = true;
+    rampActive(0);
+    duckTimerRef.current = setTimeout(() => main.pause(), DUCK * 1000);
+  }
+
+  function rampActive(value: number) {
+    const now = audioContextRef.current!.currentTime;
+    const { gain } = gainsRef.current[activeRef.current];
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    gain.linearRampToValueAtTime(value, now + DUCK);
+  }
+
+  function stopPreview(resume = true) {
+    if (duckTimerRef.current) clearTimeout(duckTimerRef.current);
+    previewRef.current?.pause();
+    setPreview(null);
+    if (!resumeRef.current) return;
+    resumeRef.current = false;
+    if (!resume) return;
+    rampActive(1);
+    activeAudio()?.play().catch(() => setPlaying(false));
+  }
+
   // Carga una canción en el otro <audio> y la hace sonar. Con fade > 0 (y algo sonando),
   // las dos se solapan: la nueva sube y la vieja baja durante "fade" segundos.
   function load(track: PlayerTrack, fade = 0) {
     if (!audiosRef.current[0] || !audiosRef.current[1]) return;
     connectGraph();
+    stopPreview(false);
     finishFade();
     cancelClose(); // si se estaba apagando por la ×, la nueva entra con normalidad
     const context = audioContextRef.current!;
@@ -273,6 +331,11 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   function toggle() {
     const audio = activeAudio();
     if (!audio || !currentId) return;
+    if (preview?.state === "playing") {
+      const back = resumeRef.current;
+      stopPreview();
+      if (back) return; // "reproducir" durante un avance: vuelve lo que sonaba
+    }
     finishFade(); // pausar a mitad de un fundido: se completa al instante
     if (audio.paused) audio.play().catch(() => setPlaying(false));
     else audio.pause();
@@ -280,6 +343,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
 
   // Cerrar con ×: la barra se va al momento y la música baja hasta 0 en CLOSE_FADE segundos antes de pararse.
   function close() {
+    stopPreview(false);
     finishFade();
     setView("bar");
     setCurrentId(null);
@@ -373,9 +437,10 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   const volumeDown = () => changeVolume(Math.round((level - 0.1) * 10) / 10);
   const forward = () => seekBy(SEEK_STEP);
   const back = () => seekBy(-SEEK_STEP);
-  const controlsRef = useRef({ active: false, toggle, next, previous, volumeUp, volumeDown, forward, back });
+  const toggleAny = () => (preview && preview.state !== "missing" ? stopPreview() : toggle()); // el espacio para antes el avance
+  const controlsRef = useRef({ active: false, toggle: toggleAny, next, previous, volumeUp, volumeDown, forward, back });
   useEffect(() => {
-    controlsRef.current = { active: currentId !== null, toggle, next, previous, volumeUp, volumeDown, forward, back };
+    controlsRef.current = { active: currentId !== null || preview !== null, toggle: toggleAny, next, previous, volumeUp, volumeDown, forward, back };
   });
 
   // Teclado (salvo mientras se escribe en un campo): espacio = pausa / sigue, Mayús+→ / Mayús+← = saltar,
@@ -466,10 +531,10 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
 
   // Lo que ve el resto de la app. Solo cambia de verdad al cambiar de canción, pausar o barajar: useMemo devuelve el mismo
   // objeto mientras tanto, y así mover el volumen o abrir "sonando" no repinta la biblioteca.
-  const actions = useStableHandlers({ startQueue, syncQueue, toggle, removeTrack });
+  const actions = useStableHandlers({ startQueue, syncQueue, toggle, removeTrack, togglePreview, stopPreview: () => stopPreview() });
   const context = useMemo(
-    () => ({ currentId, playing, shuffleOn, source, ...actions }),
-    [currentId, playing, shuffleOn, source, actions],
+    () => ({ currentId, playing, shuffleOn, source, preview, ...actions }),
+    [currentId, playing, shuffleOn, source, preview, actions],
   );
 
   // Lo que comparten la barra y la pantalla "sonando"
@@ -492,7 +557,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   return (
     <PlayerContext value={context}>
       {/* Con el reproductor abierto se deja hueco abajo para que no tape el final de la página */}
-      <Waves analyser={analyserRef} playing={playing} hue={hue} focus={expanded} beatRef={bigCoverRef} />
+      <Waves analyser={analyserRef} playing={playing || preview?.state === "playing"} hue={preview?.state === "playing" ? null : hue} focus={expanded} beatRef={bigCoverRef} />
       {/* relative + z-10: el contenido queda por encima de las ondas */}
       {/* waves-on: halo oscuro alrededor del texto mientras suenan las ondas, para que se siga leyendo */}
       {/* Con "sonando" abierta, la página se desvanece (sin desmontarse: al volver está como la dejaste) y quedan las ondas */}
@@ -518,6 +583,17 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
           preload="none"
         />
       ))}
+
+      <audio
+        ref={previewRef}
+        onPlaying={onPreviewPlaying}
+        onEnded={() => stopPreview()}
+        onError={() => {
+          stopPreview();
+          if (preview) setPreview({ id: preview.id, state: "missing" });
+        }}
+        preload="none"
+      />
 
       {!expanded && <ScrollButton raised={current !== null} />}
 
