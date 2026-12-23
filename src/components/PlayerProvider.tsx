@@ -7,6 +7,7 @@
 
 import { createContext, use, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { levelGain } from "@/lib/playbackLevel";
+import Cover, { coverSrc } from "./Cover";
 import Player from "./Player";
 import ScrollButton from "./ScrollButton";
 import Waves from "./Waves";
@@ -19,6 +20,8 @@ export type PlayerTrack = {
   duration: number | null;
   loudness: number; // LUFS medidos
   codec: string; // "opus" o "aac"
+  cover: boolean | null;
+  coverHue: number | null; // tono de la portada (0–359), null = sin color
 };
 
 type PlayerContextValue = {
@@ -143,7 +146,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
       const context = new AudioContext();
       const analyser = context.createAnalyser();
       analyser.fftSize = 2048; // 1024 bandas de frecuencia de ~23 Hz cada una
-      analyser.smoothingTimeConstant = 0.75;
+      analyser.smoothingTimeConstant = 0.5; // poco suavizado: más, y los golpes llegan tarde y redondeados
       const master = context.createGain();
       master.gain.value = perceived(levelRef.current);
       // Limitador: al subir una canción suave, algunos picos pasarían de 0 dB y sonarían rotos (distorsión).
@@ -388,11 +391,24 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   useEffect(() => {
     if (!("mediaSession" in navigator)) return;
     navigator.mediaSession.metadata = current
-      ? new MediaMetadata({ title: current.title, artist: current.artist })
+      ? new MediaMetadata({
+          title: current.title,
+          artist: current.artist,
+          artwork: current.cover ? [{ src: coverSrc(current.id, "large"), sizes: "544x544", type: "image/jpeg" }] : [],
+        })
       : null;
     navigator.mediaSession.setActionHandler("nexttrack", () => controlsRef.current.next());
     navigator.mediaSession.setActionHandler("previoustrack", () => controlsRef.current.previous());
   }, [current]);
+
+  // El único color de la app: el de la portada que suena, siempre con la misma claridad para que se lea.
+  // Va en una variable de CSS que usan la fila actual y la línea de progreso. Sin color, gris claro.
+  const hue = current?.coverHue ?? null;
+  useEffect(() => {
+    const root = document.documentElement.style;
+    if (hue === null) root.removeProperty("--accent");
+    else root.setProperty("--accent", `hsl(${hue} 80% 74%)`);
+  }, [hue]);
 
   // Título de la pestaña con lo que suena: "▶ malibú — Mixtape". Next vuelve a poner el título de la
   // página al navegar, así que se vigila el <title> (MutationObserver) y se repone el nuestro.
@@ -411,10 +427,10 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   return (
     <PlayerContext value={{ currentId, playing, shuffleOn, startQueue, toggle, removeTrack }}>
       {/* Con el reproductor abierto se deja hueco abajo para que no tape el final de la página */}
-      <Waves analyser={analyserRef} playing={playing} seed={current?.title ?? null} />
+      <Waves analyser={analyserRef} playing={playing} hue={hue} />
       {/* relative + z-10: el contenido queda por encima de las ondas */}
       {/* waves-on: halo oscuro alrededor del texto mientras suenan las ondas, para que se siga leyendo */}
-      <div className={`relative z-10 flex flex-1 flex-col ${current ? "pb-20" : ""} ${playing ? "waves-on" : ""}`}>
+      <div className={`relative z-10 flex flex-1 flex-col ${current ? "pb-24" : ""} ${playing ? "waves-on" : ""}`}>
         {children}
       </div>
 
@@ -438,6 +454,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
 
       {current && (
         <Player
+          cover={<Cover id={current.id} has={current.cover} className="h-11 w-11 rounded" />}
           title={current.title}
           artist={current.artist}
           playing={playing}

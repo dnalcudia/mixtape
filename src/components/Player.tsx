@@ -1,11 +1,12 @@
 "use client";
 // Barra de reproducción fija abajo. La controla <PlayerProvider /> (componente "controlado");
-// su único estado propio es si el menú ⋯ está abierto.
+// no tiene estado propio.
 
-import { useEffect, useRef, useState } from "react";
 import { useRuby, useT } from "@/i18n/I18nProvider";
+import Menu, { MenuInfo, MenuItem } from "./Menu";
 
 type Props = {
+  cover: React.ReactNode;
   title: string;
   artist: string;
   playing: boolean;
@@ -70,31 +71,16 @@ function ShuffleIcon() {
 }
 
 export default function Player(props: Props) {
-  const { title, artist, playing, time, duration, position, queueLength, shuffle, crossfade, crossfadeOptions } = props;
+  const { cover, title, artist, playing, time, duration, position, queueLength, shuffle, crossfade, crossfadeOptions } = props;
   const { onToggle, onNext, onPrevious, onShuffle, onCrossfade, onSeek, onClose, volume, onVolume, onMute } = props;
   const t = useT();
   const r = useRuby();
   const progress = duration ? Math.min(time / duration, 1) : 0;
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  // Menú ⋯ abierto: se cierra con clic fuera o Escape
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointer = (e: PointerEvent) => !menuRef.current?.contains(e.target as Node) && setMenuOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menuOpen]);
 
   return (
     <div
       style={{ viewTransitionName: "player" }} // capa propia en las transiciones: siempre por encima del contenido
-      className="group/player fixed inset-x-0 bottom-0 z-20 border-t border-neutral-900 bg-[#0a0a0a] text-sm"
+      className="group/player animate-slide-up fixed inset-x-0 bottom-0 z-20 border-t border-neutral-900 bg-[#0a0a0a] text-sm"
     >
       {/* Línea de progreso: clic para saltar a ese punto */}
       <div
@@ -111,11 +97,16 @@ export default function Player(props: Props) {
         tabIndex={-1}
       >
         <div className="mt-1.5 h-px bg-neutral-800 group-hover:h-0.5">
-          <div className="h-full bg-neutral-300" style={{ width: `${progress * 100}%` }} />
+          <div className="bg-accent h-full transition-colors duration-500" style={{ width: `${progress * 100}%` }} />
         </div>
       </div>
 
       <div className="mx-auto flex max-w-2xl items-center gap-4 px-6 pb-4">
+        {cover}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-neutral-100">{title}</p>
+          <p className="truncate text-xs text-neutral-500">{artist}</p>
+        </div>
         <div className="flex items-center gap-3 text-neutral-400">
           <button onClick={onPrevious} className="hover:text-white" aria-label={t.player.previous}>
             <SkipIcon flip />
@@ -131,17 +122,13 @@ export default function Player(props: Props) {
             <SkipIcon />
           </button>
         </div>
-        <span className="min-w-0 flex-1 truncate">
-          <span className="text-neutral-100">{title}</span>
-          <span className="text-neutral-500"> · {artist}</span>
-        </span>
         {/* Posición en la cola: solo al pasar el ratón por el reproductor */}
         {queueLength > 1 && (
           <span className="max-w-0 overflow-hidden whitespace-nowrap tabular-nums text-neutral-600 opacity-0 transition-all duration-300 group-hover/player:max-w-24 group-hover/player:opacity-100 group-focus-within/player:max-w-24 group-focus-within/player:opacity-100">
             {r(t.player.of(position, queueLength))}
           </span>
         )}
-        <span className="tabular-nums text-neutral-500">
+        <span className="hidden tabular-nums text-neutral-500 sm:block">
           {clock(time)} / {clock(duration)}
         </span>
         {/* Volumen: el altavoz silencia (o vuelve a sonar) y la barrita ajusta. Mayús+↑ / Mayús+↓ desde el teclado */}
@@ -178,40 +165,25 @@ export default function Player(props: Props) {
           <ShuffleIcon />
         </button>
         {/* Menú ⋯ con los ajustes que se tocan poco (por ahora, el fundido entre canciones) */}
-        <div ref={menuRef} className="relative">
-          <button
-            onClick={() => setMenuOpen((open) => !open)}
-            className={menuOpen ? "text-white" : "text-neutral-600 hover:text-neutral-300"}
-            aria-label={t.player.more}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-          >
-            ⋯
-          </button>
-          {menuOpen && (
-            <div
-              role="menu"
-              className="animate-pop absolute right-0 bottom-full mb-3 w-44 rounded-xl border border-neutral-800 bg-neutral-950/95 p-1 shadow-[0_16px_48px_-12px_rgba(0,0,0,0.9)] backdrop-blur-md [transform-origin:bottom_right]"
-            >
-              <p className="px-3 pt-1.5 pb-1 text-xs text-neutral-600">{r(t.player.crossfade)}</p>
+        <Menu up trigger="⋯" label={t.player.more} className="text-neutral-600 hover:text-neutral-300">
+          {(close) => (
+            <>
+              <MenuInfo>{r(t.player.crossfade)}</MenuInfo>
               {crossfadeOptions.map((seconds) => (
-                <button
+                <MenuItem
                   key={seconds}
-                  role="menuitemradio"
-                  aria-checked={seconds === crossfade}
+                  checked={seconds === crossfade}
                   onClick={() => {
                     onCrossfade(seconds);
-                    setMenuOpen(false);
+                    close();
                   }}
-                  className={`flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left hover:bg-neutral-900 ${seconds === crossfade ? "text-neutral-100" : "text-neutral-400"}`}
                 >
                   {r(seconds ? `${seconds} s` : t.player.noCrossfade)}
-                  {seconds === crossfade && <span aria-hidden>✓</span>}
-                </button>
+                </MenuItem>
               ))}
-            </div>
+            </>
           )}
-        </div>
+        </Menu>
         <button onClick={onClose} className="text-neutral-600 hover:text-neutral-300" aria-label={t.player.close}>
           ×
         </button>

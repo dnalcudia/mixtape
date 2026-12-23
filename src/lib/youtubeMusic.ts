@@ -18,7 +18,7 @@ export const MAX_MUSIC_RESULTS = 20; // lo que trae una respuesta de YouTube Mus
 // Versiones que casi nunca son "la canción": se descartan salvo que se busquen a propósito
 const UNWANTED = ["karaoke", "instrumental", "cover", "8d", "slowed", "sped up", "nightcore"];
 
-export type MusicSong = { id: string; title: string; artists: string; duration: number | null };
+export type MusicSong = { id: string; title: string; artists: string; duration: number | null; cover?: string };
 
 // "3:27" → 207; "1:02:03" → 3723
 function parseDuration(text: string): number | null {
@@ -44,6 +44,8 @@ export function parseMusicResponse(data: unknown): MusicSong[] {
       (c) => c.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.map((r) => r.text).join("") ?? "",
     );
     const id = (item.playlistItemData as { videoId?: string } | undefined)?.videoId;
+    type Thumbnail = { musicThumbnailRenderer?: { thumbnail?: { thumbnails?: { url?: string }[] } } };
+    const cover = (item.thumbnail as Thumbnail | undefined)?.musicThumbnailRenderer?.thumbnail?.thumbnails?.at(-1)?.url;
     const [title, details = ""] = columns;
     if (!id || !/^[\w-]{11}$/.test(id) || !title) continue;
     const parts = details.split(" • ").map((p) => p.trim());
@@ -52,6 +54,7 @@ export function parseMusicResponse(data: unknown): MusicSong[] {
       title,
       artists: parts[0] ?? "",
       duration: parts.map(parseDuration).find((d) => d !== null) ?? null,
+      cover,
     });
   }
   return songs;
@@ -83,9 +86,8 @@ function toTrack(song: MusicSong): Track {
   };
 }
 
-// Canciones de YouTube Music que encajan con la búsqueda.
-// [] = YouTube Music respondió pero no tiene la canción; null = no respondió (o cambió su formato).
-export async function searchMusicSongs(query: string): Promise<Track[] | null> {
+// Lo que responde YouTube Music, sin filtrar. null = no respondió (o cambió su formato).
+export async function searchSongs(query: string): Promise<MusicSong[] | null> {
   try {
     const res = await fetch(ENDPOINT, {
       method: "POST",
@@ -99,9 +101,15 @@ export async function searchMusicSongs(query: string): Promise<Track[] | null> {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return relevantSongs(parseMusicResponse(await res.json()), query).map(toTrack);
+    return parseMusicResponse(await res.json());
   } catch (err) {
-    console.warn("YouTube Music no respondió; se buscará en vídeos:", (err as Error).message);
+    console.warn("YouTube Music no respondió:", (err as Error).message);
     return null;
   }
+}
+
+// Canciones que encajan con la búsqueda. [] = YouTube Music respondió pero no tiene la canción; null = no respondió.
+export async function searchMusicSongs(query: string): Promise<Track[] | null> {
+  const songs = await searchSongs(query);
+  return songs && relevantSongs(songs, query).map(toTrack);
 }

@@ -43,6 +43,8 @@ async function LibraryContent({ searchParams }: Pick<PageProps<"/library">, "sea
         musicalKey: track.musicalKey,
         keyStrength: track.keyStrength,
         bpm: track.bpm,
+        cover: track.cover,
+        coverHue: track.coverHue,
       };
     }),
   );

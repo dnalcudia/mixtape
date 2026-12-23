@@ -275,9 +275,19 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Movimiento: al agarrar una fila se levanta un poco; al soltarla (o cancelar, o moverla con el teclado) se desliza hasta
      su sitio en ~0,4 s (técnica FLIP). Con "reducir movimiento", sin animación.
    - La cola que ya está sonando no cambia: es una foto de la lista.
-18. **Rediseño: portadas, color y menos cosas a la vista** (primero una maqueta; se construye si se aprueba):
-   - **Portadas** oficiales de YouTube Music en cada fila, guardadas en `data/`. Sin carátula fiable, un cuadro liso.
-     Al exportar van dentro del archivo.
-   - **Un acento de color** sacado de la portada de lo que suena: ondas, línea de progreso y fila actual. Lo demás, gris.
-   - **Menos a la vista**: "ordenar por" en un menú; LUFS, MB y "borrar" en un menú "⋯" por fila; en exportar, formato,
-     orden y volumen dentro de "opciones".
+18. **Rediseño: portadas, color y menos cosas a la vista** (según la maqueta aprobada):
+   - **Portadas** oficiales de YouTube Music en cada fila, en el reproductor y en el centro de control de macOS. Se guardan en
+     `data/covers` (grande y pequeña). Solo si coinciden título y artista (`pickCover`, con tests): mejor ninguna que una
+     equivocada; sin ella, un cuadro liso. Al exportar van dentro del MP3 / M4A.
+   - Se buscan solas: al descargar una canción y, para las que ya estaban, al abrir la biblioteca. A YouTube Music se le
+     envían título y artista. Dos búsquedas a la vez; si las rechaza o no responde, se para y se reintenta pasada una hora.
+     Cambiar el título de una canción sin portada la vuelve a buscar.
+   - **Un acento de color** sacado de la portada de lo que suena: ondas, línea de progreso y fila actual, con claridad fija
+     para que se lea. Lo demás, gris; con una portada en blanco y negro, todo gris.
+   - **Menos a la vista**: "orden: …" es un menú (con "guardar este orden" dentro). Cada fila tiene un menú "⋯": editar nombre,
+     añadir a carpeta, quitar de aquí, borrar, LUFS y MB. El "⋯" de la lista: elegir canciones, borrar carpeta y peso total.
+     Las casillas solo se ven al elegir canciones.
+   - **Ondas con ritmo** (`lib/beat.ts`, con tests): el bombo lanza una ola del centro a los lados, la caja abre las cintas y
+     los platillos sueltan chispas. El dibujo crece en las partes intensas de la canción y se encoge en las tranquilas.
+   - **Exportar**: nombre, portadas, desde, destino y "exportar →". Formato, orden y volumen, en "opciones"; la lista, en
+     "elegir canciones".
