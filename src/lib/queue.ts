@@ -4,9 +4,10 @@
 // - si cierras la pestaña del navegador, las descargas continúan;
 // - si paras el servidor, lo pendiente se pierde (lo ya descargado queda en SQLite).
 import { EventEmitter } from "node:events";
+import { analyzeFile } from "./analysis";
 import { downloadAudio, measureLoudness } from "./audio";
 import { findCover } from "./covers";
-import { addTracksToPlaylist, ensureSourcePlaylist, hasTrack, nextPosition, saveTrack } from "./db";
+import { addTracksToPlaylist, ensureSourcePlaylist, hasTrack, nextPosition, saveTrack, saveTrackKey } from "./db";
 import type { QueueJob, Track } from "./types";
 
 const CONCURRENCY = 2; // descargas simultáneas (más puede hacer que YouTube limite)
@@ -107,7 +108,15 @@ class DownloadQueue {
       });
 
       this.update(id, { status: "measuring", progress: 100 });
-      const loudness = await measureLoudness(filePath);
+      // A la vez, tonalidad y BPM: tarda menos que medir el volumen, así que no alarga la descarga.
+      // Si falla o falta Essentia, la canción entra igual y se puede analizar después desde la biblioteca.
+      const [loudness, analysis] = await Promise.all([
+        measureLoudness(filePath),
+        analyzeFile(filePath).catch((err: Error) => {
+          console.warn(`No se pudo analizar «${track.title}»:`, err.message);
+          return null;
+        }),
+      ]);
 
       saveTrack({
         id,
@@ -119,6 +128,7 @@ class DownloadQueue {
         codec,
         loudness,
       });
+      if (analysis) saveTrackKey(id, analysis.key, analysis.strength, analysis.bpm);
       const destination = this.destinations.get(id);
       if (destination) {
         addTracksToPlaylist(destination.playlistId, [id], destination.position);

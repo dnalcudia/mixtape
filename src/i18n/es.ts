@@ -33,7 +33,7 @@ const es = {
   status: {
     queued: "en cola",
     downloading: "descargando",
-    measuring: "midiendo volumen",
+    measuring: "analizando",
     done: "lista",
     skipped: "ya estaba",
     error: "error",

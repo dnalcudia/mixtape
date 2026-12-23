@@ -29,7 +29,7 @@ const ja: Dictionary = {
   status: {
     queued: "待機中",
     downloading: "ダウンロード中",
-    measuring: "音量を測定中",
+    measuring: "解析中",
     done: "完了",
     skipped: "取得済み",
     error: "エラー",

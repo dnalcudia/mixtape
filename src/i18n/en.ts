@@ -28,7 +28,7 @@ const en: Dictionary = {
   status: {
     queued: "queued",
     downloading: "downloading",
-    measuring: "measuring volume",
+    measuring: "analyzing",
     done: "done",
     skipped: "already here",
     error: "error",

@@ -365,7 +365,7 @@ export default function UrlPreview() {
                       aria-label={t.common.artist}
                     />
                   </div>
-                  {/* Estado en la cola: en cola · 45 % · midiendo volumen · lista · ya estaba · error */}
+                  {/* Estado en la cola: en cola · 45 % · analizando · lista · ya estaba · error */}
                   {job ? (
                     <span
                       className={`text-xs tabular-nums ${job.status === "error" ? "text-red-400" : job.status === "done" || job.status === "skipped" ? "text-neutral-300" : "text-neutral-400"}`}

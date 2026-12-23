@@ -174,6 +174,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      mientras se descargan unas se pueden buscar y añadir otras, que van al final de la cola; solo se bloquean las que ya
      están en ella. Sin nada elegido, donde va el botón pone "descargando · quedan N".
      Al terminar cada una, la biblioteca y exportar se actualizan solas (`LibraryRefresh`).
+     Al descargar se analizan también tonalidad y BPM, a la vez que se mide el volumen. "analizar →" queda para las que falten.
    - Exportar, igual de mínimo: "exportar N · ~tamaño →" arriba, en la línea del nombre del mix (solo si hay canciones
      elegidas). El espacio libre ya sale en el destino; solo se avisa en rojo si no cabe. Progreso, "listo" y errores
      aparecen justo debajo.
