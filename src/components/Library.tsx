@@ -84,8 +84,9 @@ function saveSort({ key, direction }: Sort) {
   sortListeners.forEach((listener) => listener());
 }
 
-// Datos técnicos de cada fila (LUFS, MB): ocultos hasta pasar el ratón o llevar el foco a la fila
-const TECH_DETAIL = "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100";
+// Datos técnicos de cada fila (LUFS, MB): ocultos hasta pasar el ratón o llevar el foco a la fila.
+// hidden (y no opacity-0) para que ocultos no ocupen sitio: ese hueco es del título. En ventana estrecha no salen.
+const TECH_DETAIL = "hidden sm:group-hover:block sm:group-focus-within:block";
 
 export type LibraryFolder = {
   id: number;
@@ -328,7 +329,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                 </button>
               </span>
             ) : (
-              <>
+              <span className="flex shrink-0 items-baseline gap-6">
                 <Link
                   href={`/export?carpeta=${folder.id}`}
                   transitionTypes={["nav-forward"]}
@@ -339,7 +340,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                 <button onClick={() => setConfirmingDelete(true)} className="text-neutral-600 hover:text-red-400">
                   {r(t.library.deleteFolder)}
                 </button>
-              </>
+              </span>
             )}
           </div>
         </div>
@@ -356,7 +357,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
       />
 
       {/* Tonalidad (fase 14): cuántas canciones de toda la biblioteca faltan por analizar */}
-      <div className="-mt-6">
+      <div className="-mt-6 empty:hidden">
         <KeyAnalyzer
           pending={tracks.filter((t) => !t.musicalKey).map(({ id, title }) => ({ id, title }))}
           onResult={(id, { key, strength, bpm }) =>
@@ -403,7 +404,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                       <span className="tabular-nums text-neutral-600">
                         {r(t.common.songs(f.trackIds.length))} · {r(formatTotal(duration, t))}
                       </span>
-                      <span className="text-neutral-700 group-hover:text-white">→</span>
+                      <span className="text-neutral-600 group-hover:text-white">→</span>
                     </Link>
                   </li>
                 );
@@ -450,7 +451,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                 <SortControl sort={sort} inFolder={folder !== null} onChange={saveSort} />
               )}
               {visible.length > 0 && (
-                <div className="flex items-baseline justify-between gap-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
                   <label className="flex items-center gap-3 tabular-nums text-neutral-500">
                     <input
                       type="checkbox"
@@ -632,7 +633,8 @@ function TrackRow({
         className={
           confirming
             ? "text-red-400 hover:text-red-300"
-            : "text-neutral-600 opacity-0 group-hover:opacity-100 hover:text-red-400 focus:opacity-100"
+            : // w-0: oculto no le quita sitio al título, pero se sigue llegando con el tabulador
+              "w-0 overflow-hidden whitespace-nowrap text-neutral-600 opacity-0 group-hover:w-auto group-hover:opacity-100 hover:text-red-400 focus:w-auto focus:opacity-100"
         }
         title={confirming ? t.library.deleteHint : undefined}
       >

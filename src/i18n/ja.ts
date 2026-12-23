@@ -56,6 +56,7 @@ const ja: Dictionary = {
     noMoreResults: "これ以上の結果はありません。",
     missingQuery: "検索する言葉がありません。",
     serverError: "サーバーで予期しないエラーが起きました。",
+    serverDown: "mixtape が応答しません：サーバーが動いているか確認してください",
     invalidTracks: "曲のリストが正しくありません。",
     invalidRequest: "リクエストが正しくありません。",
     installBusy: "すでにインストールが進行中です。",
@@ -168,7 +169,6 @@ const ja: Dictionary = {
 
   keys: {
     pending: (n) => `キー未解析：${n}曲`,
-    allDone: "すべての曲のキーが解析済みです",
     failed: (n) => `（${n}曲失敗）`,
     analyze: "解析する →",
     analyzing: (done, total, title) => `キーを解析中 ${done}/${total} · ${title}`,

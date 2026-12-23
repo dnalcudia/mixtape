@@ -124,42 +124,51 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   async function handleExport() {
     setProgress({ state: "running", done: 0, total: chosen.length, title: "" });
 
-    const response = await fetch("/api/export", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ids: chosen.map((t) => t.id),
-        name,
-        format,
-        destination: destination.id,
-        normalize: normalizeVolume,
-      }),
-    });
+    try {
+      const response = await fetch("/api/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ids: chosen.map((t) => t.id),
+          name,
+          format,
+          destination: destination.id,
+          normalize: normalizeVolume,
+        }),
+      });
 
-    if (!response.ok || !response.body) {
-      const data = await response.json().catch(() => ({ error: t.common.unexpected }));
-      setProgress({ state: "error", message: data.error });
-      return;
-    }
-
-    // Leer la respuesta a trozos: cada línea completa es un evento JSON
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let folder = "";
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines.filter(Boolean)) {
-        const event: ExportEvent = JSON.parse(line);
-        if (event.type === "start") folder = event.folder;
-        if (event.type === "progress") setProgress({ state: "running", ...event, folder });
-        if (event.type === "done") setProgress({ state: "done", total: event.total, folder: event.folder });
-        if (event.type === "error") setProgress({ state: "error", message: event.message });
+      if (!response.ok || !response.body) {
+        const data = await response.json().catch(() => ({ error: "serverDown" }));
+        setProgress({ state: "error", message: data.error });
+        return;
       }
+
+      // Leer la respuesta a trozos: cada línea completa es un evento JSON
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let folder = "";
+      let finished = false; // ¿llegó el evento final ("done" o "error")?
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines.filter(Boolean)) {
+          const event: ExportEvent = JSON.parse(line);
+          if (event.type === "done" || event.type === "error") finished = true;
+          if (event.type === "start") folder = event.folder;
+          if (event.type === "progress") setProgress({ state: "running", ...event, folder });
+          if (event.type === "done") setProgress({ state: "done", total: event.total, folder: event.folder });
+          if (event.type === "error") setProgress({ state: "error", message: event.message });
+        }
+      }
+      if (!finished) throw new Error("respuesta cortada");
+    } catch {
+      // El servidor se paró antes o durante la exportación: sin esto se quedaría en "exportando…" para siempre
+      setProgress({ state: "error", message: "serverDown" });
+      return; // sin servidor, refrescar la página acabaría en la pantalla de error del navegador
     }
     router.refresh(); // actualiza el espacio libre del destino
   }
@@ -321,7 +330,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
           <select
             value={destination.id}
             onChange={(e) => setDestinationId(e.target.value)}
-            className="bg-transparent text-neutral-100 outline-none"
+            className="min-w-0 bg-transparent text-neutral-100 outline-none"
             aria-label={t.export.destinationLabel}
           >
             {destinations.map((d) => (

@@ -26,7 +26,7 @@ export default function DownloadQueue() {
           </span>
         </span>
         {finished > 0 && (
-          <button onClick={() => fetch("/api/queue", { method: "DELETE" })} className="hover:text-neutral-300">
+          <button onClick={() => fetch("/api/queue", { method: "DELETE" }).catch(() => {})} className="hover:text-neutral-300">
             {r(t.download.clear)}
           </button>
         )}

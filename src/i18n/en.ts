@@ -55,6 +55,7 @@ const en: Dictionary = {
     noMoreResults: "No more results.",
     missingQuery: "Missing search text.",
     serverError: "Unexpected server error.",
+    serverDown: "mixtape isn't responding: check that the server is still running",
     invalidTracks: "Invalid song list.",
     invalidRequest: "Invalid request.",
     installBusy: "An installation is already running.",
@@ -167,7 +168,6 @@ const en: Dictionary = {
 
   keys: {
     pending: (n) => `${n} without key`,
-    allDone: "every song has its key",
     failed: (n) => ` (${n} failed)`,
     analyze: "analyze →",
     analyzing: (done, total, title) => `analyzing keys ${done}/${total} · ${title}`,

@@ -118,8 +118,13 @@ export default function UrlPreview() {
   // videos = true: buscar directamente en los vídeos de YouTube, sin pasar por YouTube Music
   async function fetchPage(query: string, pageNumber: number, videos = false): Promise<UrlInfo | ApiError> {
     const from = videos ? "&fuente=youtube" : "";
-    const response = await fetch(`/api/info?q=${encodeURIComponent(query)}&page=${pageNumber}${from}`);
-    return response.json();
+    try {
+      const response = await fetch(`/api/info?q=${encodeURIComponent(query)}&page=${pageNumber}${from}`);
+      return await response.json();
+    } catch {
+      // fetch solo falla si no hay respuesta: el servidor de mixtape está parado (o contestó algo que no es JSON)
+      return { error: "serverDown" };
+    }
   }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -172,7 +177,7 @@ export default function UrlPreview() {
     const data = await fetchPage(status.title, target, source === "youtube");
     setLoadingPage(false);
     if ("error" in data) {
-      setHasMore(false); // p. ej. "No hay más resultados."
+      if (data.error !== "serverDown") setHasMore(false); // p. ej. "No hay más resultados."
       setQueueError(data.error);
       return;
     }
@@ -206,6 +211,7 @@ export default function UrlPreview() {
     setSending(true);
     setQueueError(null);
     const tracks: Track[] = selected; // los campos extra ("selected", "duplicate") los ignora el servidor
+    // Sin respuesta (servidor parado): null. Las elegidas siguen marcadas para volver a intentarlo
     const response = await fetch("/api/queue", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -215,11 +221,11 @@ export default function UrlPreview() {
         playlist:
           status.state === "ready" && status.playlistId ? { id: status.playlistId, name: status.title } : undefined,
       }),
-    });
+    }).catch(() => null);
     setSending(false);
 
-    if (!response.ok) {
-      const data: ApiError = await response.json();
+    if (!response?.ok) {
+      const data: ApiError = (await response?.json().catch(() => null)) ?? { error: "serverDown" };
       setQueueError(data.error);
       return;
     }

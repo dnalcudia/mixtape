@@ -61,6 +61,7 @@ const es = {
     noMoreResults: "No hay más resultados.",
     missingQuery: "Falta el texto a buscar.",
     serverError: "Error inesperado en el servidor.",
+    serverDown: "mixtape no responde: comprueba que el servidor siga en marcha",
     invalidTracks: "Lista de canciones no válida.",
     invalidRequest: "Petición no válida.",
     installBusy: "Ya hay una instalación en marcha.",
@@ -173,7 +174,6 @@ const es = {
 
   keys: {
     pending: (n: number) => `${n} sin tonalidad`,
-    allDone: "todas las canciones tienen tonalidad",
     failed: (n: number) => ` (${n} fallaron)`,
     analyze: "analizar →",
     analyzing: (done: number, total: number, title: string) => `analizando tonalidad ${done}/${total} · ${title}`,

@@ -25,7 +25,7 @@ export default function KeyBadge({ code, bpm, strength }: Props) {
   return (
     <span className="group/key relative cursor-default tabular-nums">
       {/* Con poca confianza, más tenue */}
-      <span className={unsure ? "text-neutral-700" : "text-neutral-500"}>{code}</span>
+      <span className={unsure ? "text-neutral-600" : "text-neutral-500"}>{code}</span>
       <span
         role="tooltip"
         className="pointer-events-none absolute bottom-full right-0 z-10 mb-1.5 whitespace-nowrap border border-neutral-800 bg-[#0a0a0a] px-2 py-1 text-xs text-neutral-300 opacity-0 transition-opacity group-hover/key:opacity-100"

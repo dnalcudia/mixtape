@@ -20,6 +20,10 @@ Uso personal: sin servidor público, sin cuentas de usuario.
 ## Diseño
 Extremadamente minimalista y siempre en modo oscuro: fondo casi negro, una sola fuente (Geist), texto pequeño,
 separadores de 1 px y color solo para estados (errores). Sin tarjetas, degradados, sombras ni titulares grandes.
+- **Contraste**: los grises tenues del texto llegan al menos a 4,5:1 sobre el fondo (WCAG AA). Se ajustan una sola vez,
+  en `globals.css` (`--text-color-neutral-500/600`). Lo desactivado puede ser más oscuro.
+- **Ventana estrecha** (desde 390 px): nada se sale por los lados y el título de la canción siempre se ve. Lo secundario
+  (LUFS, MB, la barrita de volumen) se oculta, y lo oculto no reserva sitio.
 
 Excepción desde la fase 9: **ondas de fondo** mientras suena la música, generadas a partir del audio real.
 Sutiles y detrás del contenido; el resto de la interfaz sigue igual de sobria.
@@ -69,6 +73,10 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 - Al descargar se mide el volumen con `ffmpeg loudnorm` (primera pasada) y se guarda en SQLite.
 - Al exportar se normaliza todo a **−14 LUFS**, pico −1 dBTP (segunda pasada, en la misma conversión).
 - Cola en memoria, 2 descargas simultáneas, progreso por SSE; se saltan las canciones ya descargadas (por id).
+- Una sola conexión SSE por pestaña, abierta solo mientras la pestaña está a la vista: el navegador permite 6 conexiones
+  por sitio entre todas las pestañas, y al agotarlas la app deja de cargar. Al volver a la pestaña llega la cola entera.
+- Si el servidor de mixtape no responde (al buscar, descargar, exportar o en herramientas), se dice (`serverDown`) y se
+  puede volver a intentar; nunca se queda en "buscando…" o "exportando…".
 - En la vista previa, las canciones con el mismo título y artista se marcan como duplicadas y quedan desmarcadas.
 
 ## Reproducción (biblioteca)
@@ -76,6 +84,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 - "▶ reproducir" y "aleatorio" sobre la lista: crean una cola con lo visible (una foto: buscar después no la cambia). La barra muestra "3 de 45".
 - Aleatorio (baraja de Fisher-Yates): activarlo baraja todo menos la actual; desactivarlo vuelve al orden de la lista.
 - "Anterior" pasados 3 s vuelve al principio de la canción. Teclado: espacio, Mayús+→ / Mayús+←; teclas multimedia del Mac vía Media Session.
+  Las teclas solo actúan con el reproductor abierto. Si se llega a un botón con el tabulador, espacio pulsa ese botón.
 - Se escucha al volumen igualado (−14 LUFS), con las mediciones de la descarga: un `GainNode` por reproductor
   (`levelGain`, `src/lib/playbackLevel.ts`) baja las fuertes y **sube las suaves** (hasta +12 dB; `audio.volume`
   no puede pasar de 1). Un limitador (`DynamicsCompressorNode`, umbral −2 dB, ratio 20) evita que los picos de
@@ -184,8 +193,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Se instala aparte, en un entorno de Python del proyecto: `npm run setup:analysis` (crea `.venv`, ignorado por
      Git). Essentia es AGPL: la app solo lo ejecuta como programa aparte, no lo incluye ni lo distribuye.
    - Se guardan en SQLite: código Camelot, confianza y BPM (columnas nuevas; vacías = sin analizar).
-   - **Biblioteca**: bajo el buscador, siempre, "N sin tonalidad · analizar →"; si no falta ninguna, "todas las
-     canciones tienen tonalidad" con el botón desactivado.
+   - **Biblioteca**: bajo el buscador, "N sin tonalidad · analizar →"; si no falta ninguna, no aparece nada.
      Al pulsar se analizan de 3 en 3 con progreso ("analizando 12/119 · título", línea fina) y "parar".
      Si sales de la biblioteca se para; al volver se sigue con las que falten. Si falta Essentia, lo dice y
      cómo instalarlo. Se hace con `POST /api/tracks/[id]/analyze` (Route Handler, no Server Action: las
