@@ -11,6 +11,39 @@ import { dropIndex } from "@/lib/reorder";
 const EDGE = 100; // a esta distancia (px) del borde de la ventana, la página se desplaza sola
 const MAX_SCROLL = 18; // px por fotograma, pegado al borde
 
+// Animación "FLIP": se apunta dónde se ve cada fila (glide), se cambia la lista de golpe y, desde su sitio nuevo, cada una
+// recorre la distancia que hay hasta donde se veía. Parece que se deslizan, pero la página ya está en su estado final.
+const SETTLE = { duration: 380, easing: "cubic-bezier(0.3, 0.2, 0.1, 1)", id: "settle" }; // sale con calma y se posa despacio
+const center = (el: HTMLElement) => {
+  const box = el.getBoundingClientRect();
+  return box.top + box.height / 2;
+};
+function glide(rows: HTMLElement[], moved: HTMLElement, change: () => void) {
+  const before = rows.map(center);
+  // La movida empieza con el aspecto que tiene ahora (levantada, si se estaba arrastrando) y termina como las demás
+  const { scale, backgroundColor } = getComputedStyle(moved);
+  stopGliding(rows);
+  change();
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const after = rows.map(center); // todas las medidas antes de animar: mezclarlo obligaría a recalcular la página cada vez
+  rows.forEach((el, i) => {
+    const distance = before[i] - after[i];
+    if (el === moved)
+      el.animate(
+        [
+          { transform: `translateY(${distance}px)`, scale, backgroundColor, zIndex: 10 },
+          { transform: "none", scale: 1, backgroundColor: "transparent", zIndex: 10 },
+        ],
+        SETTLE,
+      );
+    else if (Math.abs(distance) > 0.5)
+      el.animate([{ transform: `translateY(${distance}px)` }, { transform: "none" }], SETTLE);
+  });
+}
+function stopGliding(rows: HTMLElement[]) {
+  for (const el of rows) for (const a of el.getAnimations()) if (a.id === SETTLE.id) a.cancel();
+}
+
 export function useDragSort(onMove: (from: number, to: number) => void) {
   const listRef = useRef<HTMLUListElement>(null);
   const cancelRef = useRef<(() => void) | null>(null);
@@ -29,6 +62,7 @@ export function useDragSort(onMove: (from: number, to: number) => void) {
 
     const rows = [...list.children] as HTMLElement[];
     const row = rows[from];
+    stopGliding(rows); // si la anterior aún estaba llegando a su sitio, las medidas saldrían mal
     // Medidas al empezar, desde el principio de la lista: valen aunque la página se desplace o algo de arriba cambie de alto
     const listTop = () => list.getBoundingClientRect().top;
     const top = listTop();
@@ -74,10 +108,14 @@ export function useDragSort(onMove: (from: number, to: number) => void) {
       cancelRef.current = null;
       if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
       const valid = commit && to !== from && intact();
-      delete list!.dataset.dragging; // sin transición: el orden nuevo y quitar los desplazamientos van en el mismo fotograma
-      delete row.dataset.dragged;
-      if (valid) flushSync(() => onMove(from, to));
-      rows.forEach((el) => (el.style.transform = ""));
+      // El orden nuevo y quitar los desplazamientos van en el mismo fotograma; glide lleva cada fila a su sitio.
+      // Si se cancela es igual: la arrastrada vuelve deslizándose a donde estaba.
+      glide(rows, row, () => {
+        delete list!.dataset.dragging;
+        delete row.dataset.dragged;
+        if (valid) flushSync(() => onMove(from, to));
+        rows.forEach((el) => (el.style.transform = ""));
+      });
     }
 
     const stop = new AbortController(); // quita todos los "listeners" de una vez
@@ -118,7 +156,8 @@ export function useDragSort(onMove: (from: number, to: number) => void) {
     const to = from + step;
     if (cancelRef.current || to < 0 || to >= (listRef.current?.children.length ?? 0)) return;
     const handle = e.currentTarget;
-    flushSync(() => onMove(from, to));
+    const rows = [...listRef.current!.children] as HTMLElement[];
+    glide(rows, rows[from], () => flushSync(() => onMove(from, to)));
     handle.focus({ preventScroll: true }); // al cambiar de sitio en la página, la fila pierde el foco
     handle.scrollIntoView({ block: "nearest" });
   }

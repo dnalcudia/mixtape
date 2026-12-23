@@ -133,9 +133,13 @@ input:not([type="checkbox"]):not([data-own-focus]):focus-visible {
   transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 .drag-list[data-dragging] > li[data-dragged] {
-  transition: none;
+  /* se levanta un poco al agarrarla; su desplazamiento va sin transición, pegado al puntero */
+  transition:
+    scale 180ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 180ms;
+  scale: 1.015;
   z-index: 10;
-  background: #141414;
+  background-color: #141414;
 }
 html:has(.drag-list[data-dragging]),
 .drag-list[data-dragging] .drag-handle {

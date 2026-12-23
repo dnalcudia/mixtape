@@ -272,6 +272,8 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      Pide confirmación, porque el orden anterior se pierde.
    - Se ve al momento (`useOptimistic`) y se guarda por detrás. Si la carpeta cambió mientras tanto, no se pierde ninguna
      canción: las que faltan en el orden enviado van al final (`mergeOrder`, con tests).
+   - Movimiento: al agarrar una fila se levanta un poco; al soltarla (o cancelar, o moverla con el teclado) se desliza hasta
+     su sitio en ~0,4 s (técnica FLIP). Con "reducir movimiento", sin animación.
    - La cola que ya está sonando no cambia: es una foto de la lista.
 18. **Rediseño: portadas, color y menos cosas a la vista** (primero una maqueta; se construye si se aprueba):
    - **Portadas** oficiales de YouTube Music en cada fila, guardadas en `data/`. Sin carátula fiable, un cuadro liso.
