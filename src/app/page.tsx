@@ -39,7 +39,7 @@ async function ToolStatus() {
       {r(t.download.missingTools(missing.map((tool) => tool.id)))}
     </Link>
   ) : (
-    <Link href="/tools" transitionTypes={["nav-forward"]} className="text-neutral-700 hover:text-neutral-300">
+    <Link href="/tools" transitionTypes={["nav-forward"]} className="text-neutral-600 hover:text-neutral-300">
       {r(t.common.tools)}
     </Link>
   );

@@ -13,18 +13,24 @@ export default function Tools() {
   const [report, setReport] = useState<ToolsReport | null>(null);
   const [running, setRunning] = useState<ToolId | null>(null);
   const [log, setLog] = useState("");
+  const [down, setDown] = useState(false); // el servidor de mixtape no responde
   const logRef = useRef<HTMLPreElement>(null);
 
   async function refresh() {
-    const response = await fetch("/api/tools", { cache: "no-store" });
-    setReport(await response.json());
+    try {
+      const response = await fetch("/api/tools", { cache: "no-store" });
+      setReport(await response.json());
+    } catch {
+      setDown(true);
+    }
   }
 
   useEffect(() => {
     // Primera carga: se pide el estado al servidor (no se puede leer antes de montar)
     fetch("/api/tools", { cache: "no-store" })
       .then((r) => r.json())
-      .then(setReport);
+      .then(setReport)
+      .catch(() => setDown(true));
   }, []);
 
   // El registro baja solo hasta la última línea
@@ -62,6 +68,7 @@ export default function Tools() {
     }
   }
 
+  if (down) return <p className="text-red-400">{r(translateError(t, "serverDown"))}</p>;
   if (!report) return <p className="text-neutral-600">{r(t.tools.checking)}</p>;
 
   return (
@@ -92,7 +99,7 @@ export default function Tools() {
                 </button>
               ) : (
                 <span
-                  className="w-20 text-right text-neutral-700"
+                  className="w-20 text-right text-neutral-600"
                   title={t.tools.manualHint}
                 >
                   {r(t.tools.manual)}

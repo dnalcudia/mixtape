@@ -24,8 +24,8 @@ export default function SortControl({ sort, inFolder, onChange }: Props) {
   const flip = () => onChange({ ...sort, direction: sort.direction === "asc" ? "desc" : "asc" });
 
   return (
-    <div className="flex items-baseline gap-3 text-neutral-600" role="group" aria-label={t.sort.label}>
-      <span>{r(t.sort.by)}</span>
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-neutral-600" role="group" aria-label={t.sort.label}>
+      <span className="whitespace-nowrap">{r(t.sort.by)}</span>
       {options.map(([key, label]) => (
         <button
           key={key}

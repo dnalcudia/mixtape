@@ -1,6 +1,6 @@
 "use client";
 // "119 sin tonalidad · analizar →": analiza con Essentia las canciones que aún no tienen tonalidad.
-// Si no queda ninguna, dice "todas las canciones tienen tonalidad" y el botón queda desactivado.
+// Si no queda ninguna, no se muestra nada.
 //
 // El navegador reparte el trabajo: 3 "trabajadores" van sacando canciones de una misma lista y piden
 // al servidor que las analice (cada análisis es un proceso de Python de ~4 s). Con 3 a la vez se
@@ -97,15 +97,15 @@ export default function KeyAnalyzer({ pending, onResult, onFinish }: Props) {
 
   if (state.error) return <p className="text-red-400">{translateError(t, state.error)}</p>;
 
-  // Siempre a la vista: sin nada pendiente, el botón queda desactivado y la línea dice por qué
+  if (pending.length === 0) return null; // todas analizadas: no hay nada que hacer aquí
+
   return (
     <p className="text-neutral-600">
-      {r(pending.length > 0 ? t.keys.pending(pending.length) : t.keys.allDone)}
+      {r(t.keys.pending(pending.length))}
       {state.failed > 0 && r(t.keys.failed(state.failed))} ·{" "}
       <button
         onClick={start}
-        disabled={pending.length === 0}
-        className="text-neutral-300 hover:text-white disabled:cursor-default disabled:text-neutral-700"
+        className="text-neutral-300 hover:text-white"
       >
         {r(t.keys.analyze)}
       </button>

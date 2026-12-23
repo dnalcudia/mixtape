@@ -160,7 +160,7 @@ export default function Player(props: Props) {
             step={0.01}
             value={volume}
             onChange={(e) => onVolume(Number(e.target.value))}
-            className="volume-slider w-16"
+            className="volume-slider hidden w-16 sm:block" // en ventana estrecha queda el altavoz y Mayús+↑ / ↓
             data-own-focus
             // --fill: hasta dónde se pinta la parte "llena" de la barra (ver globals.css)
             style={{ "--fill": `${volume * 100}%` } as React.CSSProperties}

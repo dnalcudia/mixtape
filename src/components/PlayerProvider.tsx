@@ -336,21 +336,26 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   // pero deben llamar a las funciones del último render: se guardan en una ref.
   const volumeUp = () => changeVolume(Math.round((level + 0.1) * 10) / 10);
   const volumeDown = () => changeVolume(Math.round((level - 0.1) * 10) / 10);
-  const controlsRef = useRef({ toggle, next, previous, volumeUp, volumeDown });
+  const controlsRef = useRef({ active: false, toggle, next, previous, volumeUp, volumeDown });
   useEffect(() => {
-    controlsRef.current = { toggle, next, previous, volumeUp, volumeDown };
+    controlsRef.current = { active: currentId !== null, toggle, next, previous, volumeUp, volumeDown };
   });
 
   // Teclado (salvo mientras se escribe en un campo): espacio = pausa / sigue, Mayús+→ / Mayús+← = saltar,
   // Mayús+↑ / Mayús+↓ = volumen.
   useEffect(() => {
+    // ¿El foco se movió por última vez con Tab (y no con el ratón)? No sirve :focus-visible: Chrome lo activa
+    // también en un botón pulsado con el ratón en cuanto se toca cualquier tecla.
+    let tabbed = false;
+    const onPointer = () => (tabbed = false);
     function onKey(e: KeyboardEvent) {
+      if (e.key === "Tab") tabbed = true;
       // Solo se ignoran los campos donde se escribe. La barrita de volumen también es un <input> (type="range"),
       // pero ahí no se escribe: si no se excluyera, justo después de usarla los atajos dejarían de funcionar.
       const el = e.target;
       const typing =
         (el instanceof HTMLInputElement && el.type !== "range") || el instanceof HTMLTextAreaElement;
-      if (typing || !audiosRef.current.some((a) => a?.src)) return;
+      if (typing || !controlsRef.current.active) return; // sin reproductor abierto, las teclas hacen lo de siempre
       const action =
         e.code === "Space"
           ? "toggle"
@@ -364,11 +369,19 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
                   ? "volumeDown"
                   : null;
       if (!action) return;
+      // Espacio también es la tecla para pulsar un botón o abrir una lista. Si llegaste a él con Tab, manda el botón.
+      // Tras un clic de ratón el botón también queda con el foco, pero ahí lo que se espera del espacio es pausar.
+      if (action === "toggle" && el instanceof Element && (el.matches("select") || (tabbed && el.matches("button"))))
+        return;
       e.preventDefault();
       controlsRef.current[action]();
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointer);
+    };
   }, []);
 
   // Media Session: título en el centro de control de macOS y teclas ⏯ ⏭ ⏮ del teclado.
