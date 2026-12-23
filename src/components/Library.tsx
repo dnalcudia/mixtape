@@ -307,17 +307,6 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
       {r(t.common.songs(visible.length))} · {r(formatTotal(totalDuration, t))}
     </p>
   );
-  const searchField = (placeholder: string, className: string) => (
-    <input
-      type="search"
-      value={query}
-      onChange={(e) => setQuery(e.target.value)}
-      placeholder={placeholder}
-      data-own-focus
-      className={`bg-transparent outline-none placeholder:text-neutral-600 ${className}`}
-      aria-label={t.library.searchLabel}
-    />
-  );
   const listMenu = (
     <Menu trigger="⋯" label={t.library.listOptions} className="px-1 hover:text-white">
       {(close) => (
@@ -343,14 +332,11 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
 
   return (
     <section className={`flex flex-col gap-10 ${pending ? "opacity-60" : ""}`}>
-      {folder ? (
+      {folder && (
         <div className="flex flex-col gap-6">
-          <div className="flex items-baseline justify-between gap-6">
-            <Link href="/library" transitionTypes={["nav-back"]} className="shrink-0 text-neutral-500 hover:text-white">
-              {r(t.library.back)}
-            </Link>
-            {searchField(t.library.searchIn(folder.name), "min-w-0 flex-1 text-right")}
-          </div>
+          <Link href="/library" transitionTypes={["nav-back"]} className="w-fit text-neutral-500 hover:text-white">
+            {r(t.library.back)}
+          </Link>
           <div>
             {/* Mismo name que la fila de la lista: el navegador anima el nombre de un sitio a otro ("morph").
                 key: si cambia el nombre en el servidor, el campo se vuelve a crear con el valor nuevo */}
@@ -371,12 +357,17 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
             {summary}
           </div>
         </div>
-      ) : (
-        searchField(
-          t.library.searchAll,
-          "border-b border-neutral-800 py-3 focus:border-neutral-500",
-        )
       )}
+
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={folder ? t.library.searchIn(folder.name) : t.library.searchAll}
+        data-own-focus
+        className={`border-b border-neutral-800 bg-transparent py-3 outline-none placeholder:text-neutral-600 focus:border-neutral-500 ${folder ? "-mt-4" : ""}`}
+        aria-label={t.library.searchLabel}
+      />
 
       {/* Tonalidad (fase 14): cuántas canciones de toda la biblioteca faltan por analizar */}
       <div className="-mt-6 flex flex-col gap-2 empty:hidden">

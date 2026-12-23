@@ -1,5 +1,5 @@
 "use client";
-// "orden: carpeta ⌄": un menú con las columnas. Elegir otra la usa; elegir la que ya está invierte el sentido (↑ / ↓).
+// "orden: carpeta": un menú con las columnas. Elegir otra la usa; elegir la que ya está invierte el sentido (↑ / ↓).
 // Dentro de una carpeta ordenada de otra forma ofrece, además, guardar lo que se ve como el orden de la carpeta.
 
 import { useState } from "react";
@@ -30,12 +30,7 @@ export default function SortControl({ sort, inFolder, onChange, onSaveOrder }: P
   return (
     <Menu
       className="hover:text-white"
-      trigger={
-        <>
-          {r(t.sort.current(current))} {sort.direction === "desc" && "↓ "}
-          <span aria-hidden>⌄</span>
-        </>
-      }
+      trigger={r(t.sort.current(current))}
     >
       {(close) => (
         <>

@@ -1,14 +1,20 @@
 "use client";
 // Ondas de fondo que siguen la canción.
 //
-// Cada fotograma (60 por segundo) se le pide al AnalyserNode cuánta energía hay en cada frecuencia
-// y con eso se dibujan tres "cintas" de líneas finas en un <canvas>:
+// Cada fotograma se le pide al AnalyserNode cuánta energía hay en cada frecuencia y con eso se dibujan tres "cintas" de
+// líneas finas en un <canvas>:
 //   graves (bombo, bajo) → cinta ancha y lenta
 //   medios (voz, guitarras) → cinta central
 //   agudos (platillos, hi-hats) → cinta fina y nerviosa
-// Un golpe de bombo (subida brusca de graves) da un pulso de brillo.
+//
+// Y cada tipo de golpe hace algo distinto (la detección está en lib/beat.ts):
+//   bombo → una ola sale del centro hacia los lados, con un pulso de brillo
+//   caja, palmada → las cintas se abren como un abanico y se cierran
+//   platillo → chispas que suben desde la cinta de agudos y se apagan
+// Además, el dibujo crece en las partes intensas de la canción y se encoge en las tranquilas.
 
 import { useEffect, useRef } from "react";
+import { approach, createOnset, createRange } from "@/lib/beat";
 
 type Props = {
   analyser: React.RefObject<AnalyserNode | null>;
@@ -25,6 +31,9 @@ const BANDS: Record<"bass" | "mid" | "high", Band> = {
 };
 
 // Cada cinta: qué banda la mueve, a qué altura de la pantalla está, cuántas líneas tiene, etc.
+const STEP = 8; // px entre puntos de cada línea
+const MAX_RIPPLES = 4; // olas a la vez
+const MAX_SPARKS = 70;
 const RIBBONS = [
   { band: "bass", y: 0.6, lines: 20, spread: 0.16, waves: 1.3, speed: 0.6, width: 1.6, hueShift: 0 },
   { band: "mid", y: 0.7, lines: 14, spread: 0.1, waves: 2.4, speed: 1, width: 1.2, hueShift: 12 },
@@ -58,10 +67,16 @@ export default function Waves({ analyser, playing, hue }: Props) {
     let tone = colorRef.current ?? 0;
     let saturation = colorRef.current === null ? 0 : 80;
     let pulse = 0; // brillo extra tras un golpe de bombo
-    let bassAverage = 0;
-    let lastBeat = 0;
+    let fan = 0; // cuánto se abren las cintas tras una caja
+    let mood = 0.5; // parte tranquila (0) o intensa (1) de la canción
     const energy = { bass: 0, mid: 0, high: 0 };
-    const peak = { bass: 0.3, mid: 0.3, high: 0.3 }; // máximos recientes, para normalizar
+    const range = { bass: createRange(), mid: createRange(), high: createRange(), all: createRange() };
+    const kick = createOnset({ gap: 0.24 });
+    const snare = createOnset({ gap: 0.24 });
+    const hat = createOnset({ gap: 0.1 });
+    let loudness = 0; // media de unos segundos, para "mood"
+    let ripples: { age: number; strength: number }[] = [];
+    let sparks: { x: number; y: number; vx: number; vy: number; age: number; life: number }[] = [];
     let data = new Uint8Array(0);
 
     // El canvas se dibuja a la resolución real de la pantalla (×2 en Retina) para que las líneas no se vean borrosas
@@ -85,6 +100,32 @@ export default function Waves({ analyser, playing, hue }: Props) {
       return sum / ((end - start + 1) * 255);
     }
 
+    // Unas chispas desde puntos al azar de la cinta de agudos
+    function spark(strength: number) {
+      const ribbon = RIBBONS[2];
+      for (let i = 0; i < 2 + strength * 4 && sparks.length < MAX_SPARKS; i++) {
+        const u = 0.12 + Math.random() * 0.76;
+        sparks.push({
+          x: u * window.innerWidth,
+          y: window.innerHeight * (ribbon.y + (Math.random() - 0.5) * ribbon.spread),
+          vx: (Math.random() - 0.5) * 30,
+          vy: -(40 + Math.random() * 90) * (0.6 + strength * 0.6),
+          age: 0,
+          life: 0.7 + Math.random() * 0.8,
+        });
+      }
+    }
+
+    // Altura (0–1) de las olas del bombo en el punto u de la pantalla: cada una va del centro a los bordes y se apaga
+    function rippleAt(u: number): number {
+      let sum = 0;
+      for (const { age, strength } of ripples) {
+        const distance = Math.abs(u - 0.5) - age * 0.55;
+        sum += strength * Math.exp(-((distance / 0.055) ** 2)) * (1 - age / 1.1);
+      }
+      return Math.min(sum, 1.2);
+    }
+
     function draw(now: number) {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
@@ -95,25 +136,33 @@ export default function Waves({ analyser, playing, hue }: Props) {
       if (node) {
         if (data.length !== node.frequencyBinCount) data = new Uint8Array(node.frequencyBinCount);
         node.getByteFrequencyData(data);
+        const raw = {
+          bass: bandEnergy(node, BANDS.bass),
+          mid: bandEnergy(node, BANDS.mid),
+          high: bandEnergy(node, BANDS.high),
+        };
         for (const key of ["bass", "mid", "high"] as const) {
-          const raw = bandEnergy(node, BANDS[key]);
-          // El máximo reciente baja poco a poco: así una canción suave también mueve bien las ondas
-          peak[key] = Math.max(raw, peak[key] * 0.995, 0.05);
-          const normalized = Math.min(raw / peak[key], 1);
-          // Sube rápido y baja despacio: movimiento con pegada pero sin temblores
-          energy[key] += (normalized - energy[key]) * (normalized > energy[key] ? 0.5 : 0.12);
+          const value = range[key](raw[key], dt);
+          // Sube al instante y baja despacio: movimiento con pegada pero sin temblores
+          energy[key] += (value - energy[key]) * approach(dt, value > energy[key] ? 0.02 : 0.16);
         }
-        // Golpe de bombo: graves bastante por encima de su media reciente
-        const bass = bandEnergy(node, BANDS.bass);
-        if (isPlaying && bass > bassAverage * 1.2 && bass > 0.3 && now - lastBeat > 250) {
-          pulse = 1;
-          lastBeat = now;
+        // Cuánto suena todo junto, en los últimos segundos, comparado con el resto de la canción
+        loudness += ((raw.bass + raw.mid + raw.high) / 3 - loudness) * approach(dt, 1.2);
+        mood += (range.all(loudness, dt / 6) - mood) * approach(dt, 0.8); // dt / 6: su mínimo y máximo duran más
+
+        const [k, s, h] = [kick(raw.bass, dt), snare(raw.mid, dt), hat(raw.high, dt)];
+        if (isPlaying && k > 0) {
+          pulse = k;
+          ripples = [...ripples.slice(1 - MAX_RIPPLES), { age: 0, strength: k }];
         }
-        bassAverage += (bass - bassAverage) * 0.05;
+        if (isPlaying && s > 0) fan = Math.max(fan, s);
+        if (isPlaying && h > 0) spark(h);
       }
 
       level += ((isPlaying ? 1 : 0) - level) * (isPlaying ? 0.04 : 0.03);
-      pulse *= 0.9;
+      pulse *= Math.exp(-dt / 0.16);
+      fan *= Math.exp(-dt / 0.3);
+      ripples = ripples.map((w) => ({ ...w, age: w.age + dt })).filter((w) => w.age < 1.1);
       // Paso de tono al cambiar de canción, por el camino más corto en el círculo de color
       const target = colorRef.current;
       if (target !== null) {
@@ -123,19 +172,21 @@ export default function Waves({ analyser, playing, hue }: Props) {
       }
       saturation += ((target === null ? 0 : 80) - saturation) * 0.03;
       const intensity = (energy.bass + energy.mid + energy.high) / 3;
-      time += dt * (0.35 + intensity * 1.3);
+      time += dt * (0.25 + intensity * 0.9 + mood * 0.6 + pulse * 1.2); // cada bombo da un empujón
 
       const width = window.innerWidth;
       const height = window.innerHeight;
       ctx!.clearRect(0, 0, width, height);
 
       if (level > 0.005) {
+        // La ola es la misma para todas las líneas: se calcula una vez por fotograma
+        const lift = Array.from({ length: Math.floor(width / STEP) + 1 }, (_, i) => rippleAt((i * STEP) / width));
         ctx!.globalCompositeOperation = "lighter"; // las líneas que se cruzan suman luz
         for (const ribbon of RIBBONS) {
           const e = energy[ribbon.band];
-          const amplitude = height * ribbon.spread * (0.12 + e * 1.6) * (1 + pulse * 0.6);
+          const amplitude = height * ribbon.spread * (0.2 + e * 1.1) * (0.6 + mood * 0.8) * (1 + pulse * 0.35);
           const center = height * ribbon.y;
-          const alpha = level * (0.06 + e * 0.16 + pulse * 0.12);
+          const alpha = level * (0.05 + mood * 0.04 + e * 0.13 + pulse * 0.12);
           // Degradado horizontal: transparente en los bordes, donde las líneas se juntan y sumarían demasiada luz
           const color = (a: number) => `hsla(${tone + ribbon.hueShift}, ${saturation}%, ${62 + pulse * 20}%, ${a})`;
           const gradient = ctx!.createLinearGradient(0, 0, width, 0);
@@ -149,7 +200,7 @@ export default function Waves({ analyser, playing, hue }: Props) {
           // Trazo de una línea de la cinta; offset 0–1 la desfasa un poco respecto a las demás
           const trace = (offset: number) => {
             ctx!.beginPath();
-            for (let x = 0; x <= width; x += 8) {
+            for (let x = 0; x <= width; x += STEP) {
               const u = x / width;
               const envelope = Math.sin(Math.PI * u) ** 1.5; // más quieta en los bordes
               const phase = u * Math.PI * 2 * ribbon.waves;
@@ -160,7 +211,9 @@ export default function Waves({ analyser, playing, hue }: Props) {
                   envelope *
                   (Math.sin(phase + t + offset * 1.6) * 0.65 +
                     Math.sin(phase * 1.9 - t * 0.8 + offset * 3.1) * 0.35) *
-                  (1 - offset * 0.45);
+                  (1 - offset * 0.45) +
+                (offset - 0.5) * fan * envelope * height * 0.11 - // abanico: las líneas se separan
+                lift[x / STEP] * envelope * height * 0.075 * (1 - offset * 0.6); // ola del bombo
               if (x === 0) ctx!.moveTo(x, y);
               else ctx!.lineTo(x, y);
             }
@@ -177,6 +230,18 @@ export default function Waves({ analyser, playing, hue }: Props) {
           ctx!.shadowColor = color(Math.min(1, alpha * 5));
           trace(0);
           ctx!.restore();
+        }
+
+        sparks = sparks.filter((p) => (p.age += dt) < p.life);
+        for (const p of sparks) {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy *= Math.exp(-dt / 0.9); // se van frenando
+          const left = 1 - p.age / p.life;
+          ctx!.fillStyle = `hsla(${tone}, ${saturation}%, 82%, ${level * left * 0.7})`;
+          ctx!.beginPath();
+          ctx!.arc(p.x, p.y, 0.6 + left * 1.1, 0, Math.PI * 2);
+          ctx!.fill();
         }
       }
 

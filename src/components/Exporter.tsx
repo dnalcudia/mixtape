@@ -354,7 +354,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
       <div className="flex flex-col gap-4">
         <details>
           <summary className="text-neutral-500 hover:text-white">
-            {r(t.export.options)} <span aria-hidden>⌄</span>
+            <span aria-hidden>›</span> {r(t.export.options)}
           </summary>
           <div className="flex flex-col gap-3 pt-5 pb-4 text-neutral-500">
             <div className="flex items-baseline gap-6">
@@ -433,7 +433,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
 
         <details>
           <summary className="text-neutral-500 hover:text-white">
-            {r(t.export.chooseSongs)} <span aria-hidden>⌄</span>
+            <span aria-hidden>›</span> {r(t.export.chooseSongs)}
           </summary>
           <div className="flex flex-col gap-4 pt-5">
             <div className="flex items-baseline justify-between gap-4 text-neutral-500">

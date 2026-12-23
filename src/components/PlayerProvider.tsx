@@ -146,7 +146,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
       const context = new AudioContext();
       const analyser = context.createAnalyser();
       analyser.fftSize = 2048; // 1024 bandas de frecuencia de ~23 Hz cada una
-      analyser.smoothingTimeConstant = 0.75;
+      analyser.smoothingTimeConstant = 0.5; // poco suavizado: más, y los golpes llegan tarde y redondeados
       const master = context.createGain();
       master.gain.value = perceived(levelRef.current);
       // Limitador: al subir una canción suave, algunos picos pasarían de 0 dB y sonarían rotos (distorsión).

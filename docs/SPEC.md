@@ -287,5 +287,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - **Menos a la vista**: "orden: …" es un menú (con "guardar este orden" dentro). Cada fila tiene un menú "⋯": editar nombre,
      añadir a carpeta, quitar de aquí, borrar, LUFS y MB. El "⋯" de la lista: elegir canciones, borrar carpeta y peso total.
      Las casillas solo se ven al elegir canciones.
+   - **Ondas con ritmo** (`lib/beat.ts`, con tests): el bombo lanza una ola del centro a los lados, la caja abre las cintas y
+     los platillos sueltan chispas. El dibujo crece en las partes intensas de la canción y se encoge en las tranquilas.
    - **Exportar**: nombre, portadas, desde, destino y "exportar →". Formato, orden y volumen, en "opciones"; la lista, en
      "elegir canciones".

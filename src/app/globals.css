@@ -227,6 +227,15 @@ details > summary {
 details > summary::-webkit-details-marker {
   display: none;
 }
+/* La flecha gira al abrir, como la de "canciones sueltas" */
+details > summary > span[aria-hidden] {
+  display: inline-block;
+  margin-right: 0.25rem;
+  transition: rotate 300ms ease-out;
+}
+details[open] > summary > span[aria-hidden] {
+  rotate: 90deg;
+}
 details::details-content {
   height: 0;
   opacity: 0;
@@ -241,7 +250,8 @@ details[open]::details-content {
   opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
-  details::details-content {
+  details::details-content,
+  details > summary > span[aria-hidden] {
     transition: none;
   }
 }
