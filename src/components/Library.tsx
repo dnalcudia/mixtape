@@ -41,7 +41,7 @@ import { saveSort, useSort } from "./useSort";
 import { useDragSort } from "./useDragSort";
 import { useLocale, useRuby, useT } from "@/i18n/I18nProvider";
 import type { Dictionary } from "@/i18n/dictionaries";
-import { matchesQuery, normalize } from "@/lib/search";
+import { filterByQuery, normalize } from "@/lib/search";
 import { DEFAULT_SORT, sortTracks } from "@/lib/sortTracks";
 import { moveItem } from "@/lib/reorder";
 
@@ -162,7 +162,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
   const { key: sortKey, direction: sortDirection } = sort;
   const visible = useMemo(() => {
     const base = inFolder ? folderIds.flatMap((id) => byId.get(id) ?? []) : q ? tracks : loose;
-    const found = q ? base.filter((t) => matchesQuery(`${t.title} ${t.artist}`, q)) : base;
+    const found = q ? filterByQuery(base, (t) => `${t.title} ${t.artist}`, q) : base;
     return sortTracks(found, { key: sortKey, direction: sortDirection }, locale);
   }, [inFolder, folderIds, byId, q, tracks, loose, sortKey, sortDirection, locale]);
   const showFolders = !folder && !q;
@@ -409,6 +409,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
 
       <input
         type="search"
+        data-search
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={folder ? t.library.searchIn(folder.name) : t.library.searchAll}

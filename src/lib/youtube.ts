@@ -74,6 +74,7 @@ function toTrack(e: YtDlpEntry): Track {
     originalTitle: e.title,
     artist,
     duration: e.duration ?? null,
+    cover: `https://i.ytimg.com/vi/${encodeURIComponent(e.id)}/mqdefault.jpg`,
   };
 }
 

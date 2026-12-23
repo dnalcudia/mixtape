@@ -2,11 +2,12 @@
 // "use client" convierte este archivo en un Client Component: se envía al navegador
 // y puede usar estado (useState) y eventos (onSubmit, onChange). No puede usar Node.
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ErrorDetail } from "./DownloadQueue";
 import { useQueueJobs } from "./useQueueJobs";
 import { useRuby, useT } from "@/i18n/I18nProvider";
 import { translateError } from "@/i18n/dictionaries";
+import { createOwnedLookup, type OwnedTrack } from "@/lib/owned";
 import type { ApiError, Track, UrlInfo } from "@/lib/types";
 
 // Una fila de la vista previa: la canción más lo que el usuario puede cambiar.
@@ -57,9 +58,10 @@ function formatDuration(seconds: number | null): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
-export default function UrlPreview() {
+export default function UrlPreview({ library }: { library: OwnedTrack[] }) {
   const t = useT();
   const r = useRuby();
+  const findOwned = useMemo(() => createOwnedLookup(library), [library]);
   const [url, setUrl] = useState("");
   const [status, setStatus] = useState<Status>({ state: "idle" });
   // Las páginas ya cargadas se guardan por número: al volver a una no se pide de nuevo
@@ -206,12 +208,11 @@ export default function UrlPreview() {
     });
   }
 
-  // Manda las canciones elegidas (con los títulos ya editados) a la cola del servidor.
+  // Manda canciones: las elegidas, o una sola con el botón ↓ de su fila (con los títulos ya editados) a la cola del servidor.
   // El progreso no se sigue aquí: lo muestra <DownloadQueue />, que escucha al servidor por su cuenta.
-  async function handleDownload() {
+  async function download(tracks: Track[]) {
     setSending(true);
     setQueueError(null);
-    const tracks: Track[] = selected; // los campos extra ("selected", "duplicate") los ignora el servidor
     // Sin respuesta (servidor parado): null. Las elegidas siguen marcadas para volver a intentarlo
     const response = await fetch("/api/queue", {
       method: "POST",
@@ -230,10 +231,11 @@ export default function UrlPreview() {
       setQueueError(data.error);
       return;
     }
-    // Los resultados se quedan: solo se desmarcan, y cada canción enviada muestra su progreso en su fila
+    const sent = new Set(tracks.map((track) => track.id));
+    // Los resultados se quedan: solo se desmarcan las enviadas, y cada canción enviada muestra su progreso en su fila
     setPages((current) =>
       Object.fromEntries(
-        Object.entries(current).map(([n, list]) => [n, list.map((r) => (r.selected ? { ...r, selected: false } : r))]),
+        Object.entries(current).map(([n, list]) => [n, list.map((r) => (sent.has(r.id) ? { ...r, selected: false } : r))]),
       ),
     );
   }
@@ -246,6 +248,7 @@ export default function UrlPreview() {
       >
         <input
           data-own-focus
+          data-search
           type="text"
           required
           value={url}
@@ -288,7 +291,7 @@ export default function UrlPreview() {
               {sending ? (
                 <span>{r(t.download.sending)}</span>
               ) : selected.length > 0 ? (
-                <button onClick={handleDownload} className="text-neutral-100 transition-colors hover:text-white">
+                <button onClick={() => download(selected)} className="text-neutral-100 transition-colors hover:text-white">
                   {r(t.download.downloadButton(selected.length, formatDuration(totalDuration)))}
                 </button>
               ) : (
@@ -337,31 +340,42 @@ export default function UrlPreview() {
           <ul className={`flex flex-col ${loadingPage ? "opacity-40" : ""}`}>
             {rows.map((row) => {
               const job = jobs.get(row.id);
+              const owned = findOwned(row);
+              const busy = inQueue.has(row.id);
               return (
                 <li
                   key={row.id}
-                  // Atenuadas las que no van a descargarse; las elegidas y las que ya están en la cola, enteras
-                  className={`relative flex items-center gap-3 border-t border-neutral-900 py-2.5 ${row.selected || job ? "" : "opacity-40"}`}
+                  // En una playlist empiezan todas elegidas: se atenúan las que quitas. En una búsqueda es al revés, y todas se leen bien
+                  className={`relative flex items-center gap-3.5 border-t border-neutral-900 py-2 ${isPlaylist && !row.selected && !job ? "opacity-40" : ""}`}
                 >
                   <input
                     type="checkbox"
-                    checked={row.selected && !inQueue.has(row.id)}
-                    disabled={inQueue.has(row.id)}
+                    checked={row.selected && !busy}
+                    disabled={busy}
                     onChange={(e) => updateRow(row.id, { selected: e.target.checked })}
                     aria-label={t.download.select(row.title)}
                   />
+                  <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded bg-neutral-900 text-neutral-600">
+                    {row.cover ? (
+                      // Viene directa de Google, como el resultado; no-referrer: sin decirle desde qué página se pide
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={row.cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                    ) : (
+                      <span aria-hidden>♪</span>
+                    )}
+                  </span>
                   <div className="flex min-w-0 flex-1 flex-col">
                     <input
                       value={row.title}
                       onChange={(e) => updateRow(row.id, { title: e.target.value })}
                       title={`YouTube: ${row.originalTitle}`} // título original al pasar el ratón
-                      className="truncate bg-transparent text-neutral-100 outline-none"
+                      className="truncate bg-transparent text-[0.9375rem] text-neutral-100 outline-none"
                       aria-label={t.common.title}
                     />
                     <input
                       value={row.artist}
                       onChange={(e) => updateRow(row.id, { artist: e.target.value })}
-                      className="truncate bg-transparent text-neutral-500 outline-none"
+                      className="truncate bg-transparent text-[0.8125rem] text-neutral-500 outline-none"
                       aria-label={t.common.artist}
                     />
                   </div>
@@ -372,6 +386,14 @@ export default function UrlPreview() {
                       title={job.error && translateError(t, job.error).replace("%tools%", t.common.tools)}
                     >
                       {r(job.status === "downloading" ? `${Math.round(job.progress)}%` : t.status[job.status])}
+                    </span>
+                  ) : owned ? (
+                    <span className="shrink-0 text-xs text-neutral-500" title={t.download.ownedAs(owned.title, owned.artist)}>
+                      {/* En ventana estrecha, solo ✓ (el texto queda para lectores de pantalla): si no, no cabe el título */}
+                      <span className="sm:hidden" aria-hidden>
+                        ✓
+                      </span>
+                      <span className="sr-only sm:not-sr-only">{r(t.download.owned)}</span>
                     </span>
                   ) : (
                     row.duplicate && <span className="text-xs text-neutral-500">{r(t.common.duplicate)}</span>
@@ -388,14 +410,24 @@ export default function UrlPreview() {
                       }
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={`transition-colors hover:text-neutral-200 ${row.source ? "text-neutral-400" : "text-neutral-600"}`}
+                      className="px-1 text-neutral-600 transition-colors hover:text-neutral-200"
                       title={t.download.openIn(row.source ? "YouTube Music" : "YouTube", row.originalTitle)}
                       aria-label={t.download.openIn(row.source ? "YouTube Music" : "YouTube", row.title)}
                     >
-                      {row.source ? "youtube music ↗" : "youtube ↗"}
+                      ↗
                     </a>
                   )}
-                  <span className="tabular-nums text-neutral-500">{formatDuration(row.duration)}</span>
+                  <span className="w-10 text-right text-[0.8125rem] tabular-nums text-neutral-500">{formatDuration(row.duration)}</span>
+                  {/* Descargar solo esta, sin marcar nada. Si ya la tienes (el mismo vídeo) queda el hueco, para que todo siga alineado */}
+                  <button
+                    onClick={() => download([row])}
+                    disabled={sending || busy}
+                    className={`-mr-2 px-2 py-1 text-base leading-none text-neutral-400 transition-colors hover:text-white disabled:text-neutral-700 ${owned?.id === row.id ? "invisible" : ""}`}
+                    aria-label={t.download.downloadOne(row.title)}
+                    title={t.download.downloadOne(row.title)}
+                  >
+                    ↓
+                  </button>
                   {/* Línea de progreso de 1 px sobre el separador, como en la lista de descargas */}
                   {(job?.status === "downloading" || job?.status === "measuring") && (
                     <span

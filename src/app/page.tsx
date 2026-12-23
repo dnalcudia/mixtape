@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
+import { listTracks } from "@/lib/db";
 import { checkTools } from "@/lib/tools";
 import { getRuby, getT } from "@/i18n/server";
 import UrlPreview from "@/components/UrlPreview";
@@ -13,7 +14,9 @@ export default function Home() {
   return (
     <Slide>
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-12 px-6 pb-20 text-sm">
-        <UrlPreview />
+        <Suspense fallback={null}>
+          <Search />
+        </Suspense>
         <DownloadQueue />
 
         <footer className="mt-auto text-xs text-neutral-600">
@@ -25,6 +28,13 @@ export default function Home() {
       </main>
     </Slide>
   );
+}
+
+// El buscador recibe qué canciones tienes, para avisar en los resultados. Al terminar una descarga, LibraryRefresh pide
+// la página otra vez y esta lista llega al día.
+async function Search() {
+  await connection();
+  return <UrlPreview library={listTracks().map(({ id, title, artist }) => ({ id, title, artist }))} />;
 }
 
 async function ToolStatus() {

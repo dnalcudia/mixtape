@@ -160,7 +160,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      Se usa la misma API interna que usa yt-dlp (`music.youtube.com/youtubei/v1/search`, filtro "Canciones"):
      ~0.6 s y trae título, artistas, álbum y duración. yt-dlp también llega a esa lista, pero sin artista ni duración.
    - Solo cuentan las canciones **que encajan con lo buscado**: todas las palabras de la búsqueda aparecen en el
-     título o en los artistas (sin acentos ni mayúsculas). Se descartan karaoke, instrumental, cover, 8D, slowed,
+     título o en los artistas (sin acentos ni mayúsculas; con erratas, ver fase 21). Se descartan karaoke, instrumental, cover, 8D, slowed,
      sped up y nightcore, salvo que la búsqueda pida alguna de esas versiones. Hasta 20, llegan juntas y se
      ven de 10 en 10 ("página 1 de 2").
      - Buscar una canción ("bad bunny tití me preguntó"): sale su versión de YouTube Music.
@@ -305,3 +305,12 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Al cambiar de canción, la portada nueva aparece sobre la anterior lo que dura el fundido del audio (mínimo 0,45 s).
    - Modo reposo: 4 s sonando sin tocar nada y quedan la portada, en el centro, y las ondas. Cualquier gesto lo termina;
      al cambiar de canción vuelve todo un momento. En pausa no hay reposo.
+21. **Buscador**:
+   - Resultados con portada (la da YouTube Music; en vídeos y playlists, la miniatura) y a plena luz. La imagen la pide el
+     navegador a Google, sin decirle desde qué página.
+   - "↓" en cada fila descarga solo esa; las casillas quedan para elegir varias.
+   - "ya la tienes" si está en la biblioteca: el mismo vídeo, o mismo título (sin contar invitados) y algún artista en común
+     (`owned.ts`). Un remix o un directo cuentan como otra canción. Se puede descargar igual si no es el mismo vídeo.
+   - Erratas: si no hay nada escrito tal cual, se perdona una letra por palabra (dos en las de 8 o más; ninguna en las de
+     menos de 4). Vale para YouTube Music, la biblioteca y exportar.
+   - "/" lleva al buscador de la pantalla. La búsqueda se conserva al cambiar de pantalla (lo hace Next).

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { estimateBytes, type ExportFormat } from "@/lib/exportFormat";
 import type { Destination, ExportEvent } from "@/lib/exporter"; // solo tipos: no arrastra código de servidor
-import { matchesQuery } from "@/lib/search";
+import { filterByQuery } from "@/lib/search";
 import { compatibleTransitions, harmonicOrder, wheelOrder } from "@/lib/camelot";
 import Cover from "./Cover";
 import KeyBadge from "./KeyBadge";
@@ -107,7 +107,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
   }, [source, selected, order]);
   // Ordenada por tono, la lista se ve ya en el orden de exportación; las no elegidas, debajo
   const ordered = order !== "list" ? [...chosen, ...source.filter((t) => !selected.has(t.id))] : source;
-  const visible = ordered.filter((t) => matchesQuery(`${t.title} ${t.artist}`, query));
+  const visible = filterByQuery(ordered, (t) => `${t.title} ${t.artist}`, query);
   const transitions = compatibleTransitions(chosen);
   const unanalyzed = chosen.filter((t) => !t.musicalKey).length;
   const totalSeconds = chosen.reduce((sum, t) => sum + (t.duration ?? 0), 0);
@@ -447,6 +447,7 @@ export default function Exporter({ tracks, folders, initialFolderId, destination
               </label>
               <input
                 type="search"
+                data-search
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t.export.search}

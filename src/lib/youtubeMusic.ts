@@ -7,7 +7,8 @@
 // Como es interna, YouTube puede cambiarla sin avisar. Por eso aquí nada lanza errores: si algo sale mal se
 // devuelve null y la búsqueda pasa a los vídeos normales de YouTube.
 import { cleanTrack } from "./cleanTitle";
-import { matchesQuery, normalize } from "./search";
+import { coverUrl } from "./coverMatch";
+import { filterByQuery, normalize } from "./search";
 import type { Track } from "./types";
 
 const ENDPOINT = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false";
@@ -60,15 +61,15 @@ export function parseMusicResponse(data: unknown): MusicSong[] {
   return songs;
 }
 
-// Se queda con las que encajan con la búsqueda (todas sus palabras, en título o artistas) y no son karaoke, etc.
+// Se queda con las que encajan con la búsqueda (todas sus palabras, en título o artistas; con erratas si hace falta) y no son
+// karaoke, etc.
 export function relevantSongs(songs: MusicSong[], query: string): MusicSong[] {
   // Si la búsqueda pide una de esas versiones ("titi karaoke"), no se descarta ninguna
   const q = normalize(query);
   const unwanted = UNWANTED.some((word) => q.includes(word)) ? [] : UNWANTED;
   const seen = new Set<string>();
-  return songs
-    .filter((s) => matchesQuery(`${s.title} ${s.artists}`, query))
-    .filter((s) => !unwanted.some((word) => new RegExp(`\\b${word}\\b`).test(normalize(s.title))))
+  const wanted = songs.filter((s) => !unwanted.some((word) => new RegExp(`\\b${word}\\b`).test(normalize(s.title))));
+  return filterByQuery(wanted, (s) => `${s.title} ${s.artists}`, query)
     .filter((s) => !seen.has(s.id) && Boolean(seen.add(s.id)))
     .slice(0, MAX_MUSIC_RESULTS);
 }
@@ -83,6 +84,7 @@ function toTrack(song: MusicSong): Track {
     artist,
     duration: song.duration,
     source: "youtube-music",
+    cover: (song.cover && coverUrl(song.cover, 132)) ?? undefined,
   };
 }
 
