@@ -16,6 +16,7 @@ import {
   playlistExists,
   removeTracksFromPlaylist,
   renamePlaylistRow,
+  setPlaylistOrder,
   updateTrackInfo,
 } from "@/lib/db";
 import { AUDIO_DIR } from "@/lib/paths";
@@ -100,5 +101,13 @@ export async function removeFromPlaylist(id: number, trackIds: string[]): Promis
   const ids = cleanTrackIds(trackIds);
   if (!validPlaylist(id) || ids.length === 0) return;
   removeTracksFromPlaylist(id, ids);
+  refresh();
+}
+
+// Orden manual: los ids de la carpeta en el orden nuevo
+export async function reorderPlaylist(id: number, trackIds: string[]): Promise<void> {
+  const ids = cleanTrackIds(trackIds);
+  if (!validPlaylist(id) || ids.length === 0) return;
+  setPlaylistOrder(id, ids);
   refresh();
 }

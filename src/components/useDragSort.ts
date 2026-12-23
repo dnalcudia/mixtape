@@ -1,0 +1,105 @@
+"use client";
+// Arrastrar filas para ordenarlas, con el ratón o el dedo (Pointer Events) y con las flechas del teclado.
+//
+// Mientras se arrastra no cambia ningún dato: las filas solo se desplazan con `transform`, directamente en la página y
+// sin pasar por React (con 160 filas, repintar la lista en cada movimiento iría a tirones). Al soltar se quitan los
+// desplazamientos y se avisa con onMove(desde, hasta), que ya pinta la lista en el orden nuevo.
+import { useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
+import { dropIndex } from "@/lib/reorder";
+
+const EDGE = 100; // a esta distancia (px) del borde de la ventana, la página se desplaza sola
+const MAX_SCROLL = 18; // px por fotograma, pegado al borde
+
+export function useDragSort(onMove: (from: number, to: number) => void) {
+  const listRef = useRef<HTMLUListElement>(null);
+  const cancelRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelRef.current?.(), []); // al salir de la pantalla a mitad de un arrastre
+
+  function onPointerDown(e: React.PointerEvent<HTMLElement>, from: number) {
+    const list = listRef.current;
+    if (e.button !== 0 || !list) return;
+    e.preventDefault(); // sin seleccionar texto
+    const handle: HTMLElement = e.currentTarget;
+    (document.activeElement as HTMLElement | null)?.blur(); // si se estaba editando un título, se guarda
+    handle.setPointerCapture(e.pointerId); // los movimientos llegan aquí aunque el puntero salga de la fila
+
+    const rows = [...list.children] as HTMLElement[];
+    const row = rows[from];
+    // Medidas al empezar, en coordenadas de la página (no cambian al hacer scroll)
+    const boxes = rows.map((el) => el.getBoundingClientRect());
+    const centers = boxes.map((box) => box.top + box.height / 2 + window.scrollY);
+    const height = boxes[from].height;
+    const startY = e.clientY + window.scrollY;
+    let clientY = e.clientY;
+    let to = from;
+    let frame = 0;
+    list.dataset.dragging = "";
+    row.dataset.dragged = "";
+
+    function update() {
+      const wanted = centers[from] + clientY + window.scrollY - startY;
+      const y = Math.min(Math.max(wanted, centers[0]), centers[centers.length - 1]); // no se sale de la lista
+      row.style.transform = `translateY(${y - centers[from]}px)`;
+      const target = dropIndex(centers, from, y);
+      if (target === to) return;
+      to = target;
+      rows.forEach((el, i) => {
+        if (i === from) return;
+        const shift = i > from && i <= to ? -height : i < from && i >= to ? height : 0; // hueco para la arrastrada
+        el.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    }
+
+    // Un bucle por fotograma: así la página sigue desplazándose con el puntero quieto junto al borde
+    function tick() {
+      const over = clientY < EDGE ? clientY - EDGE : Math.max(0, clientY - (window.innerHeight - EDGE));
+      if (over) window.scrollBy({ top: Math.max(-1, Math.min(1, over / EDGE)) * MAX_SCROLL, behavior: "instant" });
+      update();
+      frame = requestAnimationFrame(tick);
+    }
+
+    function finish(commit: boolean) {
+      cancelAnimationFrame(frame);
+      stop.abort();
+      cancelRef.current = null;
+      // Si la lista cambió por debajo, las posiciones medidas ya no valen: no se mueve nada
+      const valid = commit && to !== from && list!.children.length === rows.length && list!.children[from] === row;
+      delete list!.dataset.dragging; // sin transición: el orden nuevo y quitar los desplazamientos van en el mismo fotograma
+      delete row.dataset.dragged;
+      if (valid) flushSync(() => onMove(from, to));
+      rows.forEach((el) => (el.style.transform = ""));
+    }
+
+    const stop = new AbortController(); // quita todos los "listeners" de una vez
+    const { signal } = stop;
+    handle.addEventListener("pointermove", (ev) => (clientY = ev.clientY), { signal });
+    handle.addEventListener("pointerup", () => finish(true), { signal });
+    handle.addEventListener("pointercancel", () => finish(false), { signal });
+    window.addEventListener(
+      "keydown",
+      (ev) => {
+        if (ev.key !== "Escape") return;
+        ev.stopPropagation(); // que Escape no suelte además la selección
+        finish(false);
+      },
+      { signal, capture: true },
+    );
+    cancelRef.current = () => finish(false);
+    frame = requestAnimationFrame(tick);
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLElement>, from: number) {
+    const step = e.shiftKey ? 0 : e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0; // Mayús+flecha es el volumen
+    if (!step) return;
+    e.preventDefault(); // sin desplazar la página
+    const to = from + step;
+    if (cancelRef.current || to < 0 || to >= (listRef.current?.children.length ?? 0)) return;
+    const handle = e.currentTarget;
+    flushSync(() => onMove(from, to));
+    handle.focus({ preventScroll: true }); // al cambiar de sitio en la página, la fila pierde el foco
+    handle.scrollIntoView({ block: "nearest" });
+  }
+
+  return { listRef, onPointerDown, onKeyDown };
+}

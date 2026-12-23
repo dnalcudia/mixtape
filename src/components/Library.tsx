@@ -2,7 +2,7 @@
 // Biblioteca: carpetas, canciones sueltas, búsqueda instantánea, edición en línea, borrado y reproducción.
 // Recibe las canciones ya leídas por el servidor; la búsqueda filtra aquí, en el navegador.
 
-import { useRef, useState, useSyncExternalStore, useTransition, ViewTransition } from "react";
+import { useOptimistic, useRef, useState, useSyncExternalStore, useTransition, ViewTransition } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,6 +13,7 @@ import {
   newPlaylist,
   removeFromPlaylist,
   renamePlaylist,
+  reorderPlaylist,
   updateTrack,
 } from "@/app/library/actions";
 import { usePlayer } from "./PlayerProvider";
@@ -22,10 +23,12 @@ import SortControl from "./SortControl";
 import KeyAnalyzer from "./KeyAnalyzer";
 import KeyBadge from "./KeyBadge";
 import { saveSort, useSort } from "./useSort";
+import { useDragSort } from "./useDragSort";
 import { useLocale, useRuby, useT } from "@/i18n/I18nProvider";
 import type { Dictionary } from "@/i18n/dictionaries";
 import { matchesQuery, normalize } from "@/lib/search";
-import { sortTracks } from "@/lib/sortTracks";
+import { DEFAULT_SORT, sortTracks } from "@/lib/sortTracks";
+import { moveItem } from "@/lib/reorder";
 
 export type LibraryTrack = {
   id: string;
@@ -119,6 +122,12 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
 
   const byId = new Map(tracks.map((t) => [t.id, t]));
   const folder = folderId === null ? null : (folders.find((f) => f.id === folderId) ?? null);
+  // Orden manual: la lista cambia en cuanto sueltas la fila (useOptimistic) mientras el servidor lo guarda.
+  // Tiene su propia transición para no atenuar la página entera, como hacen los demás cambios.
+  const [folderIds, setFolderIds] = useOptimistic(folder?.trackIds ?? []);
+  const [, startReorder] = useTransition();
+  const [moved, setMoved] = useState(""); // aviso para lectores de pantalla
+  const [confirmingOrder, setConfirmingOrder] = useState(false);
   // Canciones que no están en ninguna carpeta
   const inSomeFolder = new Set(folders.flatMap((f) => f.trackIds));
   const loose = tracks.filter((t) => !inSomeFolder.has(t.id));
@@ -127,10 +136,27 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
   // Al buscar en la raíz se busca en TODA la biblioteca.
   const q = query.trim();
   const matches = (t: LibraryTrack) => matchesQuery(`${t.title} ${t.artist}`, q);
-  const base = folder ? folder.trackIds.flatMap((id) => byId.get(id) ?? []) : q ? tracks : loose;
+  const base = folder ? folderIds.flatMap((id) => byId.get(id) ?? []) : q ? tracks : loose;
   // Lo que se ve, ya ordenado: "reproducir", "aleatorio" y "todas" usan este mismo orden
   const visible = sortTracks(q ? base.filter(matches) : base, sort, locale);
   const showFolders = !folder && !q;
+  // Se puede arrastrar cuando lo que se ve es el orden de la carpeta, entero
+  const manual = folder !== null && !q && sort.key === "added" && sort.direction === "asc" && visible.length > 1;
+  // Ordenada de otra forma: se ofrece guardar lo que se ve como orden de la carpeta
+  const canSaveOrder =
+    folder !== null && !q && !manual && visible.length > 1 && visible.some((track, i) => track.id !== folderIds[i]);
+
+  function saveOrder(ids: string[]) {
+    if (!folder) return;
+    startReorder(async () => {
+      setFolderIds(ids);
+      await reorderPlaylist(folder.id, ids);
+    });
+  }
+  const { listRef, onPointerDown, onKeyDown } = useDragSort((from, to) => {
+    saveOrder(moveItem(visible.map((track) => track.id), from, to));
+    setMoved(t.library.moved(visible[from].title, to + 1, visible.length));
+  });
 
   // Canciones con el mismo título y artista que otra (para poder limpiar duplicados)
   const counts = new Map<string, number>();
@@ -429,7 +455,40 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
           >
             <div className="flex flex-col gap-4">
               {visible.length > 1 && (
-                <SortControl sort={sort} inFolder={folder !== null} onChange={saveSort} />
+                <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+                  <SortControl
+                    sort={sort}
+                    inFolder={folder !== null}
+                    onChange={(next) => {
+                      setConfirmingOrder(false);
+                      saveSort(next);
+                    }}
+                  />
+                  {/* En dos pasos: el orden que tenía la carpeta se pierde */}
+                  {canSaveOrder &&
+                    (confirmingOrder ? (
+                      <span className="animate-pop flex items-baseline gap-3">
+                        <span className="text-neutral-500">{r(t.library.confirmSaveOrder)}</span>
+                        <button
+                          onClick={() => {
+                            saveOrder(visible.map((track) => track.id));
+                            saveSort(DEFAULT_SORT);
+                            setConfirmingOrder(false);
+                          }}
+                          className="text-neutral-100 hover:text-white"
+                        >
+                          {r(t.common.yes)}
+                        </button>
+                        <button onClick={() => setConfirmingOrder(false)} className="text-neutral-400 hover:text-white">
+                          {r(t.common.no)}
+                        </button>
+                      </span>
+                    ) : (
+                      <button onClick={() => setConfirmingOrder(true)} className="text-neutral-500 hover:text-white">
+                        {r(t.library.saveOrder)}
+                      </button>
+                    ))}
+                </div>
               )}
               {visible.length > 0 && (
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
@@ -468,8 +527,11 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                 </div>
               )}
 
-              <ul className="flex flex-col">
-                {visible.map((track) => (
+              <p className="sr-only" aria-live="polite">
+                {moved}
+              </p>
+              <ul ref={listRef} className="drag-list flex flex-col">
+                {visible.map((track, i) => (
                   <TrackRow
                     key={track.id}
                     track={track}
@@ -481,6 +543,8 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
                     isPlaying={track.id === player.currentId && player.playing}
                     onPlay={() => play(track)}
                     onDelete={() => player.removeTrack(track.id)}
+                    onDragStart={manual ? (e) => onPointerDown(e, i) : undefined}
+                    onDragKey={(e) => onKeyDown(e, i)}
                   />
                 ))}
               </ul>
@@ -521,6 +585,8 @@ type RowProps = {
   isPlaying: boolean;
   onPlay: () => void;
   onDelete: () => void;
+  onDragStart?: (e: React.PointerEvent<HTMLElement>) => void; // sin él, la fila no se puede mover
+  onDragKey: (e: React.KeyboardEvent<HTMLElement>) => void;
 };
 
 function TrackRow({
@@ -533,6 +599,8 @@ function TrackRow({
   isPlaying,
   onPlay,
   onDelete,
+  onDragStart,
+  onDragKey,
 }: RowProps) {
   const t = useT();
   const r = useRuby();
@@ -563,8 +631,22 @@ function TrackRow({
   return (
     <li
       onMouseLeave={() => setConfirming(false)}
-      className={`group flex items-center gap-3 border-t border-neutral-900 py-2.5 ${pending ? "opacity-40" : ""}`}
+      className={`group relative flex items-center gap-3 border-t border-neutral-900 py-2.5 ${pending ? "opacity-40" : ""}`}
     >
+      {/* Asa para arrastrar, en el margen izquierdo: no le quita sitio a nada. touch-none: con el dedo, arrastra y no hace scroll */}
+      {onDragStart && (
+        <button
+          onPointerDown={onDragStart}
+          onKeyDown={onDragKey}
+          className="drag-handle absolute inset-y-0 -left-5 flex w-5 cursor-grab touch-none items-center text-neutral-600 opacity-0 group-hover:opacity-100 hover:text-neutral-300 focus-visible:opacity-100"
+          aria-label={t.library.move(track.title)}
+          title={t.library.moveHint}
+        >
+          <svg viewBox="0 0 8 14" className="h-3.5 w-2 fill-current" aria-hidden>
+            {[2, 7, 12].flatMap((y) => [1.5, 6.5].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.1" />))}
+          </svg>
+        </button>
+      )}
       <input
         type="checkbox"
         checked={selected}
