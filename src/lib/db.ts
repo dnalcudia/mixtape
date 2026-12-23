@@ -2,6 +2,7 @@
 import Database from "better-sqlite3";
 import { DB_PATH } from "./paths";
 import type { Loudness } from "./audio";
+import { mergeOrder } from "./reorder";
 
 export type StoredTrack = {
   id: string;
@@ -209,6 +210,15 @@ export const addTracksToPlaylist = db.transaction((playlistId: number, trackIds:
     "INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position) SELECT ?, id, ? FROM tracks WHERE id = ?",
   );
   for (const id of trackIds) insert.run(playlistId, position++, id);
+});
+
+// Guarda el orden de una carpeta. Leer y escribir van en la misma transacción: nada puede cambiar en medio.
+export const setPlaylistOrder = db.transaction((playlistId: number, trackIds: string[]) => {
+  const rows = db
+    .prepare("SELECT track_id FROM playlist_tracks WHERE playlist_id = ? ORDER BY position, rowid")
+    .all(playlistId) as { track_id: string }[];
+  const update = db.prepare("UPDATE playlist_tracks SET position = ? WHERE playlist_id = ? AND track_id = ?");
+  mergeOrder(rows.map((row) => row.track_id), trackIds).forEach((id, position) => update.run(position, playlistId, id));
 });
 
 export const removeTracksFromPlaylist = db.transaction((playlistId: number, trackIds: string[]) => {

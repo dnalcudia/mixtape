@@ -127,6 +127,34 @@ input:not([type="checkbox"]):not([data-own-focus]):focus-visible {
   }
 }
 
+/* Ordenar arrastrando (useDragSort): las demás filas se apartan con suavidad; la arrastrada va pegada al puntero, por
+   encima y con fondo para que no se mezcle el texto. */
+.drag-list[data-dragging] > li {
+  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+.drag-list[data-dragging] > li[data-dragged] {
+  /* se levanta un poco al agarrarla; su desplazamiento va sin transición, pegado al puntero */
+  transition:
+    scale 180ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 180ms;
+  scale: 1.015;
+  z-index: 10;
+  background-color: #141414;
+}
+html:has(.drag-list[data-dragging]),
+.drag-list[data-dragging] .drag-handle {
+  cursor: grabbing;
+  user-select: none; /* sin seleccionar texto al pasar por encima */
+}
+.drag-list[data-dragging] > li:not([data-dragged]) {
+  pointer-events: none; /* sin mostrar los botones de las filas por las que se pasa */
+}
+@media (prefers-reduced-motion: reduce) {
+  .drag-list[data-dragging] > li {
+    transition: none;
+  }
+}
+
 /* Control de volumen: una línea de 1 px (más gruesa al pasar el ratón) con la parte llena en gris claro y un
    punto pequeño. La parte llena es un degradado que corta en --fill (lo pone el componente). Cada navegador
    nombra distinto las piezas del control: -webkit- (Chrome, Safari) y -moz- (Firefox). */
