@@ -265,7 +265,8 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
    - Al terminar se borran los `._*` que macOS crea en FAT32 junto a cada archivo exportado.
 17. **Orden manual de las carpetas**:
    - Dentro de una carpeta, con el orden "carpeta" y sin buscar, cada fila se puede arrastrar a otra posición desde
-     un asa que sale en el margen al pasar el ratón (Escape cancela). Cerca del borde de la ventana, la página se desplaza
+     un asa que sale en el margen al pasar el ratón (Escape cancela). Al soltar siempre se suelta, aunque el navegador
+     pierda el puntero; cambiar de ventana o abrir el menú contextual cancela. Cerca del borde de la ventana, la página se desplaza
      sola. Con el teclado: Tab hasta el asa y ↑ / ↓. El orden se guarda en `playlist_tracks.position` y es el que usa la exportación.
    - "Guardar este orden": con la carpeta ordenada por título, tono, etc., convierte lo que se ve en el orden de la carpeta.
      Pide confirmación, porque el orden anterior se pierde.

@@ -18,19 +18,24 @@ export function useDragSort(onMove: (from: number, to: number) => void) {
 
   function onPointerDown(e: React.PointerEvent<HTMLElement>, from: number) {
     const list = listRef.current;
-    if (e.button !== 0 || !list) return;
+    // Ctrl+clic en el Mac abre el menú contextual, que se queda con el "soltar": no es un arrastre
+    if (e.button !== 0 || e.ctrlKey || !e.isPrimary || !list) return;
+    cancelRef.current?.(); // nunca dos arrastres a la vez
     e.preventDefault(); // sin seleccionar texto
     const handle: HTMLElement = e.currentTarget;
     (document.activeElement as HTMLElement | null)?.blur(); // si se estaba editando un título, se guarda
-    handle.setPointerCapture(e.pointerId); // los movimientos llegan aquí aunque el puntero salga de la fila
+    const { pointerId } = e;
+    handle.setPointerCapture(pointerId); // los movimientos siguen llegando aunque el puntero salga de la ventana
 
     const rows = [...list.children] as HTMLElement[];
     const row = rows[from];
-    // Medidas al empezar, en coordenadas de la página (no cambian al hacer scroll)
+    // Medidas al empezar, desde el principio de la lista: valen aunque la página se desplace o algo de arriba cambie de alto
+    const listTop = () => list.getBoundingClientRect().top;
+    const top = listTop();
     const boxes = rows.map((el) => el.getBoundingClientRect());
-    const centers = boxes.map((box) => box.top + box.height / 2 + window.scrollY);
+    const centers = boxes.map((box) => box.top + box.height / 2 - top);
     const height = boxes[from].height;
-    const startY = e.clientY + window.scrollY;
+    const startY = e.clientY - top;
     let clientY = e.clientY;
     let to = from;
     let frame = 0;
@@ -38,7 +43,7 @@ export function useDragSort(onMove: (from: number, to: number) => void) {
     row.dataset.dragged = "";
 
     function update() {
-      const wanted = centers[from] + clientY + window.scrollY - startY;
+      const wanted = centers[from] + clientY - listTop() - startY;
       const y = Math.min(Math.max(wanted, centers[0]), centers[centers.length - 1]); // no se sale de la lista
       row.style.transform = `translateY(${y - centers[from]}px)`;
       const target = dropIndex(centers, from, y);
@@ -51,8 +56,12 @@ export function useDragSort(onMove: (from: number, to: number) => void) {
       });
     }
 
+    // ¿Siguen las filas donde se midieron? Si la lista cambió por debajo, las posiciones ya no valen
+    const intact = () => list.children.length === rows.length && list.children[from] === row;
+
     // Un bucle por fotograma: así la página sigue desplazándose con el puntero quieto junto al borde
     function tick() {
+      if (!intact()) return finish(false);
       const over = clientY < EDGE ? clientY - EDGE : Math.max(0, clientY - (window.innerHeight - EDGE));
       if (over) window.scrollBy({ top: Math.max(-1, Math.min(1, over / EDGE)) * MAX_SCROLL, behavior: "instant" });
       update();
@@ -63,8 +72,8 @@ export function useDragSort(onMove: (from: number, to: number) => void) {
       cancelAnimationFrame(frame);
       stop.abort();
       cancelRef.current = null;
-      // Si la lista cambió por debajo, las posiciones medidas ya no valen: no se mueve nada
-      const valid = commit && to !== from && list!.children.length === rows.length && list!.children[from] === row;
+      if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+      const valid = commit && to !== from && intact();
       delete list!.dataset.dragging; // sin transición: el orden nuevo y quitar los desplazamientos van en el mismo fotograma
       delete row.dataset.dragged;
       if (valid) flushSync(() => onMove(from, to));
@@ -73,9 +82,22 @@ export function useDragSort(onMove: (from: number, to: number) => void) {
 
     const stop = new AbortController(); // quita todos los "listeners" de una vez
     const { signal } = stop;
-    handle.addEventListener("pointermove", (ev) => (clientY = ev.clientY), { signal });
-    handle.addEventListener("pointerup", () => finish(true), { signal });
-    handle.addEventListener("pointercancel", () => finish(false), { signal });
+    // Se escucha en window y no en el asa: si el navegador le quita la captura del puntero, el asa deja de recibir eventos
+    // y la fila se quedaría pegada para siempre.
+    window.addEventListener(
+      "pointermove",
+      (ev) => {
+        if (ev.pointerId !== pointerId) return;
+        // Se mueve sin ningún botón pulsado: ya se soltó y no nos llegó el aviso. Se deja donde estaba.
+        if (ev.buttons === 0) return finish(true);
+        clientY = ev.clientY;
+      },
+      { signal },
+    );
+    window.addEventListener("pointerup", (ev) => ev.pointerId === pointerId && finish(true), { signal });
+    window.addEventListener("pointercancel", (ev) => ev.pointerId === pointerId && finish(false), { signal });
+    window.addEventListener("contextmenu", () => finish(false), { signal });
+    window.addEventListener("blur", () => finish(false), { signal }); // cambiaste de ventana o de aplicación
     window.addEventListener(
       "keydown",
       (ev) => {

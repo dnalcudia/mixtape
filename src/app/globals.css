@@ -137,9 +137,10 @@ input:not([type="checkbox"]):not([data-own-focus]):focus-visible {
   z-index: 10;
   background: #141414;
 }
-.drag-list[data-dragging],
+html:has(.drag-list[data-dragging]),
 .drag-list[data-dragging] .drag-handle {
   cursor: grabbing;
+  user-select: none; /* sin seleccionar texto al pasar por encima */
 }
 .drag-list[data-dragging] > li:not([data-dragged]) {
   pointer-events: none; /* sin mostrar los botones de las filas por las que se pasa */
