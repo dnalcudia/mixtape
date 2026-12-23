@@ -266,6 +266,20 @@ details[open]::details-content {
   animation: slide-up 380ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+/* Pantalla "sonando": todo menos la portada (que viaja desde la barra, ver NowPlaying.tsx) aparece y se va con un fundido */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.now-fade {
+  animation: fade-in 420ms ease 80ms backwards;
+  transition: opacity 200ms ease;
+}
+.now-closing .now-fade {
+  opacity: 0;
+}
+
 /* La barra de elegidas sube desde abajo; el menú aparece creciendo un poco */
 @keyframes rise {
   from {
@@ -360,6 +374,7 @@ details[open]::details-content {
 @media (prefers-reduced-motion: reduce) {
   .animate-rise,
   .animate-slide-up,
+  .now-fade,
   .animate-pop,
   .animate-results-out,
   .animate-folder-in,

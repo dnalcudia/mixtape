@@ -30,7 +30,7 @@ export type UrlInfo = {
 export type JobStatus =
   | "queued" // esperando turno
   | "downloading"
-  | "measuring" // midiendo el volumen
+  | "measuring" // midiendo el volumen y analizando la tonalidad
   | "done"
   | "skipped" // ya estaba descargada
   | "error";

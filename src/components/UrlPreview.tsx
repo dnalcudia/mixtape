@@ -74,9 +74,10 @@ export default function UrlPreview() {
   // Estado de cada canción en la cola de descargas, por id: así cada resultado muestra si se está bajando
   const queue = useQueueJobs();
   const jobs = new Map(queue.map((job) => [job.id, job]));
-  // Mientras quede algo por bajar no se puede elegir ni enviar nada más: primero que termine la cola entera
-  const pending = queue.filter((job) => ["queued", "downloading", "measuring"].includes(job.status)).length;
-  const locked = pending > 0;
+  // Solo se bloquean las que ya están en la cola; las demás se pueden añadir mientras se descargan otras
+  const inQueue = new Set(
+    queue.filter((job) => ["queued", "downloading", "measuring"].includes(job.status)).map((job) => job.id),
+  );
 
   const isSearch = status.state === "ready" && status.kind === "search";
   const isPlaylist = status.state === "ready" && status.kind === "playlist";
@@ -90,9 +91,9 @@ export default function UrlPreview() {
   const rows = pages[page] ?? [];
   const allRows = Object.values(pages).flat();
   // Lo seleccionado en todas las páginas (sin repetir si un video sale en dos)
-  const selected = [...new Map(allRows.filter((r) => r.selected).map((r) => [r.id, r])).values()];
+  const selected = [...new Map(allRows.filter((r) => r.selected && !inQueue.has(r.id)).map((r) => [r.id, r])).values()];
   // "todas" mira la página actual en una búsqueda y la lista entera en una playlist
-  const scope = isSearch ? rows : allRows;
+  const scope = (isSearch ? rows : allRows).filter((r) => !inQueue.has(r.id));
   const allSelected = scope.length > 0 && scope.every((r) => r.selected);
   const totalDuration = selected.reduce((sum, r) => sum + (r.duration ?? 0), 0);
 
@@ -199,7 +200,7 @@ export default function UrlPreview() {
     setPages((current) => {
       const next = { ...current };
       for (const n of isSearch ? [page] : Object.keys(current).map(Number)) {
-        next[n] = (current[n] ?? []).map((r) => ({ ...r, selected: on }));
+        next[n] = (current[n] ?? []).map((r) => (inQueue.has(r.id) ? r : { ...r, selected: on }));
       }
       return next;
     });
@@ -286,14 +287,12 @@ export default function UrlPreview() {
             <span className="flex shrink-0 items-baseline gap-5 tabular-nums">
               {sending ? (
                 <span>{r(t.download.sending)}</span>
-              ) : locked ? (
-                <span>{r(t.download.downloadingLeft(pending))}</span>
+              ) : selected.length > 0 ? (
+                <button onClick={handleDownload} className="text-neutral-100 transition-colors hover:text-white">
+                  {r(t.download.downloadButton(selected.length, formatDuration(totalDuration)))}
+                </button>
               ) : (
-                selected.length > 0 && (
-                  <button onClick={handleDownload} className="text-neutral-100 transition-colors hover:text-white">
-                    {r(t.download.downloadButton(selected.length, formatDuration(totalDuration)))}
-                  </button>
-                )
+                inQueue.size > 0 && <span>{r(t.download.downloadingLeft(inQueue.size))}</span>
               )}
               <button
                 onClick={dismiss}
@@ -323,12 +322,12 @@ export default function UrlPreview() {
 
           {rows.length > 1 && (
             <label
-              className={`flex w-fit items-center gap-3 text-neutral-500 ${locked ? "" : "cursor-pointer hover:text-neutral-300"}`}
+              className={`flex w-fit items-center gap-3 text-neutral-500 ${scope.length === 0 ? "" : "cursor-pointer hover:text-neutral-300"}`}
             >
               <input
                 type="checkbox"
                 checked={allSelected}
-                disabled={locked}
+                disabled={scope.length === 0}
                 onChange={(e) => selectAll(e.target.checked)}
               />
               {r(isSearch ? t.download.allOnPage : t.common.all)}
@@ -346,8 +345,8 @@ export default function UrlPreview() {
                 >
                   <input
                     type="checkbox"
-                    checked={row.selected}
-                    disabled={locked}
+                    checked={row.selected && !inQueue.has(row.id)}
+                    disabled={inQueue.has(row.id)}
                     onChange={(e) => updateRow(row.id, { selected: e.target.checked })}
                     aria-label={t.download.select(row.title)}
                   />
@@ -366,7 +365,7 @@ export default function UrlPreview() {
                       aria-label={t.common.artist}
                     />
                   </div>
-                  {/* Estado en la cola: en cola · 45 % · midiendo volumen · lista · ya estaba · error */}
+                  {/* Estado en la cola: en cola · 45 % · analizando · lista · ya estaba · error */}
                   {job ? (
                     <span
                       className={`text-xs tabular-nums ${job.status === "error" ? "text-red-400" : job.status === "done" || job.status === "skipped" ? "text-neutral-300" : "text-neutral-400"}`}

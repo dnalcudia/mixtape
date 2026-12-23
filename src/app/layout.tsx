@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import LibraryRefresh from "@/components/LibraryRefresh";
 import Nav from "@/components/Nav";
 import PlayerProvider from "@/components/PlayerProvider";
 import { I18nProvider } from "@/i18n/I18nProvider";
@@ -45,6 +46,7 @@ async function LocalizedApp({ children }: { children: React.ReactNode }) {
     <I18nProvider locale={locale} furigana={furigana}>
       {/* El reproductor envuelve toda la app: sigue sonando al cambiar de página (y de idioma) */}
       <PlayerProvider>
+        <LibraryRefresh />
         <Nav />
         {children}
       </PlayerProvider>

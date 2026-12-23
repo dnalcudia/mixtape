@@ -81,7 +81,7 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
 
 ## Reproducción (biblioteca)
 - ▶ en cada fila y barra fija abajo: anterior / pausa / siguiente, salto con clic en la línea de progreso, cerrar.
-- "▶ reproducir" y "aleatorio" sobre la lista: crean una cola con lo visible (una foto: buscar después no la cambia). La barra muestra "3 de 45".
+- "▶ reproducir" y "aleatorio" sobre la lista: crean una cola con lo visible, que sigue los cambios de esa carpeta (buscar no la cambia). La barra muestra "3 de 45".
 - Aleatorio (baraja de Fisher-Yates): activarlo baraja todo menos la actual; desactivarlo vuelve al orden de la lista.
 - "Anterior" pasados 3 s vuelve al principio de la canción. Teclado: espacio, Mayús+→ / Mayús+←; teclas multimedia del Mac vía Media Session.
   Las teclas solo actúan con el reproductor abierto. Si se llega a un botón con el tabulador, espacio pulsa ese botón.
@@ -171,7 +171,10 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      y × para quitar. × hace desaparecer los resultados con un fundido hacia arriba (al instante con "reducir
      movimiento"). Al descargar, los resultados **se quedan**: se desmarcan y
      cada canción enviada muestra su estado en su fila (en cola · 45 % con la línea de progreso · lista · error);
-     mientras quede algo en la cola no se puede elegir ni enviar nada más (el botón dice "descargando · quedan N").
+     mientras se descargan unas se pueden buscar y añadir otras, que van al final de la cola; solo se bloquean las que ya
+     están en ella. Sin nada elegido, donde va el botón pone "descargando · quedan N".
+     Al terminar cada una, la biblioteca y exportar se actualizan solas (`LibraryRefresh`).
+     Al descargar se analizan también tonalidad y BPM, a la vez que se mide el volumen. "analizar →" queda para las que falten.
    - Exportar, igual de mínimo: "exportar N · ~tamaño →" arriba, en la línea del nombre del mix (solo si hay canciones
      elegidas). El espacio libre ya sale en el destino; solo se avisa en rojo si no cabe. Progreso, "listo" y errores
      aparecen justo debajo.
@@ -274,7 +277,8 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      canción: las que faltan en el orden enviado van al final (`mergeOrder`, con tests).
    - Movimiento: al agarrar una fila se levanta un poco; al soltarla (o cancelar, o moverla con el teclado) se desliza hasta
      su sitio en ~0,4 s (técnica FLIP). Con "reducir movimiento", sin animación.
-   - La cola que ya está sonando no cambia: es una foto de la lista.
+   - Si suena esa carpeta, la cola la sigue en vivo: mover, ordenar, añadir o quitar cambia lo que viene, sin cortar la que
+     suena (`playQueue.ts`). Con aleatorio se respeta la baraja. Lo que se puso desde una búsqueda se queda como estaba.
 18. **Rediseño: portadas, color y menos cosas a la vista** (según la maqueta aprobada):
    - **Portadas** oficiales de YouTube Music en cada fila, en el reproductor y en el centro de control de macOS. Se guardan en
      `data/covers` (grande y pequeña). Solo si coinciden título y artista (`pickCover`, con tests): mejor ninguna que una
@@ -289,5 +293,10 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      Las casillas solo se ven al elegir canciones.
    - **Ondas con ritmo** (`lib/beat.ts`, con tests): el bombo lanza una ola del centro a los lados, la caja abre las cintas y
      los platillos sueltan chispas. El dibujo crece en las partes intensas de la canción y se encoge en las tranquilas.
+19. **Pantalla "sonando"**: al pulsar la portada o el título en la barra de reproducción.
+   - Portada grande, título, artista, progreso, controles, volumen y cuál es la siguiente. Nada más.
+   - La portada viaja desde la barra y vuelve a ella; la página se desvanece sin desmontarse (búsqueda y posición se conservan)
+     y las ondas suben al centro y crecen. La portada late un poco con el bombo.
+   - Se cierra con "← volver" o Escape. Con "reducir movimiento", sin animaciones.
    - **Exportar**: nombre, portadas, desde, destino y "exportar →". Formato, orden y volumen, en "opciones"; la lista, en
      "elegir canciones".
