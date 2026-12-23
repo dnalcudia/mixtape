@@ -279,6 +279,26 @@ details[open]::details-content {
 .now-closing .now-fade {
   opacity: 0;
 }
+/* Modo reposo: todo se apaga despacio y la portada va al centro; al volver, más rápido */
+.now-rest {
+  transition: translate 500ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.now-resting .now-rest {
+  transition: translate 1400ms cubic-bezier(0.45, 0, 0.15, 1);
+}
+.now-resting .now-fade {
+  opacity: 0;
+  pointer-events: none; /* con el dedo, el primer toque solo despierta la pantalla */
+  transition-duration: 900ms;
+}
+.animate-fade {
+  animation: fade-in 300ms ease;
+}
+/* Portada nueva sobre la anterior; cuánto dura lo pone CoverFade. Empieza decidida y termina despacio: el título ya es el
+   de la nueva, así que su portada tiene que verse pronto */
+.cover-in {
+  animation: fade-in 450ms cubic-bezier(0.2, 0.5, 0.3, 1);
+}
 
 /* La barra de elegidas sube desde abajo; el menú aparece creciendo un poco */
 @keyframes rise {
@@ -375,6 +395,8 @@ details[open]::details-content {
   .animate-rise,
   .animate-slide-up,
   .now-fade,
+  .animate-fade,
+  .cover-in,
   .animate-pop,
   .animate-results-out,
   .animate-folder-in,
@@ -383,6 +405,14 @@ details[open]::details-content {
   .animate-line-out,
   .animate-fade-right {
     animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .now-rest,
+  .now-resting .now-rest,
+  .now-resting .now-fade {
+    transition: none;
   }
 }
 

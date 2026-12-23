@@ -11,6 +11,7 @@ type Props = {
   cover: React.ReactNode;
   hidden: boolean; // con la pantalla "sonando" abierta, la barra baja y se esconde
   onExpand: () => void;
+  trackId: string;
   title: string;
   artist: string;
   playing: boolean;
@@ -45,7 +46,7 @@ export default function Player({ ref, ...props }: Props) {
       inert={hidden}
       className={`group/player animate-slide-up fixed inset-x-0 bottom-0 z-20 border-t border-neutral-900 bg-[#0a0a0a] text-sm transition-transform duration-[420ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${hidden ? "translate-y-full" : ""}`}
     >
-      <ProgressLine duration={duration} onSeek={onSeek} />
+      <ProgressLine trackId={props.trackId} duration={duration} onSeek={onSeek} />
 
       <div className="mx-auto flex max-w-2xl items-center gap-4 px-6 pb-4">
         {/* Portada y título abren la pantalla "sonando" */}

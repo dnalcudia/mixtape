@@ -8,7 +8,8 @@
 import { createContext, use, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { levelGain } from "@/lib/playbackLevel";
 import { syncOrder, syncShuffled } from "@/lib/playQueue";
-import Cover, { coverSrc } from "./Cover";
+import { coverSrc } from "./Cover";
+import CoverFade from "./CoverFade";
 import NowPlaying from "./NowPlaying";
 import Player from "./Player";
 import { setPlaybackTime } from "./playbackTime";
@@ -86,6 +87,7 @@ const perceived = (volume: number) => volume ** 2;
 export const CROSSFADE_OPTIONS = [0, 3, 6, 10];
 const CROSSFADE_KEY = "mixtape:crossfade";
 const QUICK_FADE = 1; // al saltar a mano: un fundido corto, para que no corte de golpe
+const SEEK_STEP = 5; // segundos que saltan ← y →
 const CLOSE_FADE = 0.6; // al cerrar el reproductor con ×: la música se apaga suave
 const crossfadeListeners = new Set<() => void>();
 function subscribeCrossfade(listener: () => void) {
@@ -135,6 +137,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   const [playing, setPlaying] = useState(false);
   const [source, setSource] = useState<string | null>(null);
   const [shuffleOn, setShuffleOn] = useState(false);
+  const [fadeSeconds, setFadeSeconds] = useState(0); // el fundido con el que entró la actual: la portada dura lo mismo
   const crossfade = useSyncExternalStore(subscribeCrossfade, readCrossfade, () => 6);
   const volume = useSyncExternalStore(subscribeVolume, readVolume, () => 1);
   const [muted, setMuted] = useState(false); // silencio: no se guarda, al volver a la app suena
@@ -224,6 +227,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     activeRef.current = to; // desde ya, "la que suena" es la nueva (la barra muestra su tiempo)
     setCurrentId(track.id);
     setPlaybackTime(0);
+    setFadeSeconds(fading ? fade : 0);
     incoming.play().catch(() => setPlaying(false));
 
     const now = context.currentTime;
@@ -355,17 +359,27 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     saveVolume(value);
   }
 
+  function seek(seconds: number) {
+    const audio = activeAudio();
+    if (!audio || !current) return;
+    audio.currentTime = Math.min(Math.max(seconds, 0), audio.duration || (current.duration ?? 0));
+    setPlaybackTime(audio.currentTime); // la línea va ya a su sitio, sin esperar al próximo aviso del audio
+  }
+  const seekBy = (seconds: number) => seek((activeAudio()?.currentTime ?? 0) + seconds);
+
   // Los atajos de teclado y las teclas multimedia del Mac se registran una sola vez,
   // pero deben llamar a las funciones del último render: se guardan en una ref.
   const volumeUp = () => changeVolume(Math.round((level + 0.1) * 10) / 10);
   const volumeDown = () => changeVolume(Math.round((level - 0.1) * 10) / 10);
-  const controlsRef = useRef({ active: false, toggle, next, previous, volumeUp, volumeDown });
+  const forward = () => seekBy(SEEK_STEP);
+  const back = () => seekBy(-SEEK_STEP);
+  const controlsRef = useRef({ active: false, toggle, next, previous, volumeUp, volumeDown, forward, back });
   useEffect(() => {
-    controlsRef.current = { active: currentId !== null, toggle, next, previous, volumeUp, volumeDown };
+    controlsRef.current = { active: currentId !== null, toggle, next, previous, volumeUp, volumeDown, forward, back };
   });
 
   // Teclado (salvo mientras se escribe en un campo): espacio = pausa / sigue, Mayús+→ / Mayús+← = saltar,
-  // Mayús+↑ / Mayús+↓ = volumen.
+  // Mayús+↑ / Mayús+↓ = volumen, ← / → = 5 segundos atrás o adelante.
   useEffect(() => {
     // ¿El foco se movió por última vez con Tab (y no con el ratón)? No sirve :focus-visible: Chrome lo activa
     // también en un botón pulsado con el ratón en cuanto se toca cualquier tecla.
@@ -379,6 +393,8 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
       const typing =
         (el instanceof HTMLInputElement && el.type !== "range") || el instanceof HTMLTextAreaElement;
       if (typing || !controlsRef.current.active) return; // sin reproductor abierto, las teclas hacen lo de siempre
+      // ← y → solas: en la barrita de volumen son suyas, y con Alt o Cmd son del navegador (página anterior)
+      const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !(el instanceof HTMLInputElement);
       const action =
         e.code === "Space"
           ? "toggle"
@@ -390,7 +406,11 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
                 ? "volumeUp"
                 : e.shiftKey && e.code === "ArrowDown"
                   ? "volumeDown"
-                  : null;
+                  : plain && e.code === "ArrowRight"
+                    ? "forward"
+                    : plain && e.code === "ArrowLeft"
+                      ? "back"
+                      : null;
       if (!action) return;
       // Espacio también es la tecla para pulsar un botón o abrir una lista. Si llegaste a él con Tab, manda el botón.
       // Tras un clic de ratón el botón también queda con el foco, pero ahí lo que se espera del espacio es pausar.
@@ -466,10 +486,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     onNext: () => next(),
     onPrevious: previous,
     onShuffle: toggleShuffle,
-    onSeek: (seconds: number) => {
-      const audio = activeAudio();
-      if (audio) audio.currentTime = seconds;
-    },
+    onSeek: seek,
   };
 
   return (
@@ -509,9 +526,10 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
           <Player
             {...controls}
             ref={barRef}
+            trackId={current.id}
             cover={
               <span data-bar-cover className={`block ${view === "bar" ? "" : "opacity-0"}`}>
-                <Cover id={current.id} has={current.cover} className="h-11 w-11 rounded" />
+                <CoverFade track={current} seconds={fadeSeconds} className="h-11 w-11 rounded" />
               </span>
             }
             hidden={expanded}
@@ -527,6 +545,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
             <NowPlaying
               {...controls}
               track={current}
+              fade={fadeSeconds}
               next={queue[index + 1] ?? null}
               closing={view === "closing"}
               barRef={barRef}
