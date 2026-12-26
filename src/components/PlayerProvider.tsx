@@ -7,7 +7,17 @@
 
 import { createContext, use, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { levelGain } from "@/lib/playbackLevel";
-import { syncOrder, syncShuffled } from "@/lib/playQueue";
+import { dropFromQueue, followList, moveInQueue, newQueue, queueNext, removeFromQueue, type PlayQueue } from "@/lib/playQueue";
+import {
+  parsePosition,
+  parseQueue,
+  POSITION_KEY,
+  QUEUE_KEY,
+  restoreQueue,
+  serializePosition,
+  serializeQueue,
+  type SavedQueue,
+} from "@/lib/savedPlayback";
 import { coverSrc } from "./Cover";
 import CoverFade from "./CoverFade";
 import NowPlaying from "./NowPlaying";
@@ -46,6 +56,7 @@ type PlayerContextValue = {
   syncQueue: (list: PlayerTrack[]) => void;
   toggle: () => void;
   removeTrack: (id: string) => void;
+  playNext: (track: PlayerTrack) => void; // a continuación de la que suena
 };
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -115,6 +126,15 @@ function saveCrossfade(seconds: number) {
   crossfadeListeners.forEach((listener) => listener());
 }
 
+const NO_QUEUE: PlayQueue<PlayerTrack> = newQueue([], [], false);
+const NOTICE = 2500; // ms que la barra dice "siguiente · …" al añadir una canción
+
+// Opus suena en Chrome y Firefox; si el navegador no lo admite, el servidor lo convierte a MP3 al vuelo.
+function audioSrc(audio: HTMLAudioElement, track: PlayerTrack): string {
+  const needsMp3 = track.codec === "opus" && audio.canPlayType('audio/ogg; codecs="opus"') === "";
+  return `/api/tracks/${track.id}/audio${needsMp3 ? "?format=mp3" : ""}`;
+}
+
 // Curvas de "igual potencia": la que entra sube como un seno y la que sale baja como un coseno.
 // Con rampas lineales, a mitad las dos estarían al 50 % y se notaría un bajón de volumen;
 // así la suma de potencias (sen² + cos² = 1) se mantiene constante.
@@ -143,18 +163,22 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   const masterRef = useRef<GainNode | null>(null); // volumen general
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [queue, setQueue] = useState<PlayerTrack[]>([]); // en el orden en que van a sonar
-  const [order, setOrder] = useState<PlayerTrack[]>([]); // la misma cola en el orden de la lista
+  const [playQueue, setPlayQueue] = useState(NO_QUEUE);
+  const { queue, order, shuffled: shuffleOn } = playQueue;
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const previewRef = useRef<HTMLAudioElement | null>(null);
+  const savedSecondRef = useRef(-1); // último segundo guardado en localStorage
   const resumeRef = useRef(false); // al terminar el avance, ¿sigue lo que sonaba?
   const previewGainRef = useRef<GainNode | null>(null);
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null); // lo que pasa cuando el avance se ha callado
   const duckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [source, setSource] = useState<string | null>(null);
-  const [shuffleOn, setShuffleOn] = useState(false);
+  const startedRef = useRef(false); // ya se puso algo: la cola guardada llega tarde
+  const resumeAtRef = useRef<number | null>(null); // segundo al que ir en cuanto se conozca la duración (al recargar)
+  const [notice, setNotice] = useState<PlayerTrack | null>(null); // recién añadida "a continuación"
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [fadeSeconds, setFadeSeconds] = useState(0); // el fundido con el que entró la actual: la portada dura lo mismo
   const crossfade = useSyncExternalStore(subscribeCrossfade, readCrossfade, () => 6);
   const volume = useSyncExternalStore(subscribeVolume, readVolume, () => 1);
@@ -208,6 +232,8 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
       previewLevel.gain.value = levelGain(PREVIEW_LUFS);
       context.createMediaElementSource(previewRef.current!).connect(previewLevel).connect(previewGain).connect(analyser);
       previewGainRef.current = previewGain;
+      // Tras recargar, la canción ya está cargada antes de que exista el circuito: aquí recibe su igualado
+      if (current) levelsRef.current[activeRef.current].gain.value = levelGain(current.loudness);
       audioContextRef.current = context;
       analyserRef.current = analyser;
     }
@@ -301,6 +327,8 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   // las dos se solapan: la nueva sube y la vieja baja durante "fade" segundos.
   function load(track: PlayerTrack, fade = 0) {
     if (!audiosRef.current[0] || !audiosRef.current[1]) return;
+    startedRef.current = true;
+    resumeAtRef.current = null;
     connectGraph();
     stopPreview(false);
     finishFade();
@@ -312,14 +340,13 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     const incoming = audiosRef.current[to]!;
     const fading = fade > 0 && !outgoing.paused;
 
-    // Opus suena en Chrome y Firefox; si el navegador no lo admite, el servidor lo convierte a MP3 al vuelo.
-    const needsMp3 = track.codec === "opus" && incoming.canPlayType('audio/ogg; codecs="opus"') === "";
-    incoming.src = `/api/tracks/${track.id}/audio${needsMp3 ? "?format=mp3" : ""}`;
+    incoming.src = audioSrc(incoming, track);
     // Igualado a −14 LUFS en un GainNode: a diferencia de audio.volume (máximo 1), también sube las suaves
     levelsRef.current[to].gain.value = levelGain(track.loudness);
     activeRef.current = to; // desde ya, "la que suena" es la nueva (la barra muestra su tiempo)
     setCurrentId(track.id);
     setPlaybackTime(0);
+    localStorage.setItem(POSITION_KEY, serializePosition(track.id, 0));
     setFadeSeconds(fading ? fade : 0);
     incoming.play().catch(() => setPlaying(false));
 
@@ -349,18 +376,30 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     if (list.length === 0) return;
     const mixed = shuffle(list);
     const start = first ?? (shuffled ? mixed[0] : list[0]);
-    setOrder(list);
-    setQueue(shuffled ? [start, ...mixed.filter((t) => t.id !== start.id)] : list);
-    setShuffleOn(shuffled);
+    setPlayQueue(newQueue(shuffled ? [start, ...mixed.filter((t) => t.id !== start.id)] : list, list, shuffled));
     setSource(from);
     load(start, manualFade());
   }
 
   // La lista de la que salió la cola cambió (se movió una canción, entró otra…): la cola la sigue, sin cortar la que suena.
   function syncQueue(list: PlayerTrack[]) {
-    const newOrder = syncOrder(order, list, currentId);
-    setOrder(newOrder);
-    setQueue(shuffleOn ? syncShuffled(queue, newOrder) : newOrder);
+    setPlayQueue((q) => followList(q, list, currentId));
+  }
+
+  // "Reproducir a continuación". Sin nada puesto, empieza a sonar.
+  function playNext(track: PlayerTrack) {
+    if (!currentId) return startQueue([track], track, false, null);
+    setPlayQueue((q) => queueNext(q, track, currentId));
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    setNotice(track);
+    noticeTimerRef.current = setTimeout(() => setNotice(null), NOTICE);
+  }
+
+  // Pulsar una canción de la cola: salta a ella sin cambiar el orden
+  function jumpTo(id: string) {
+    const track = queue.find((t) => t.id === id);
+    if (id === currentId) toggle();
+    else if (track) load(track, manualFade());
   }
 
   function toggle() {
@@ -371,6 +410,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
       stopPreview();
       if (back) return; // "reproducir" durante un avance: vuelve lo que sonaba
     }
+    connectGraph(); // tras recargar, este puede ser el primer clic
     finishFade(); // pausar a mitad de un fundido: se completa al instante
     if (audio.paused) audio.play().catch(() => setPlaying(false));
     else audio.pause();
@@ -382,8 +422,11 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     finishFade();
     setView("bar");
     setCurrentId(null);
-    setQueue([]);
+    setPlayQueue((q) => ({ ...NO_QUEUE, shuffled: q.shuffled }));
     setSource(null);
+    setNotice(null);
+    localStorage.removeItem(QUEUE_KEY); // cerrado a propósito: al recargar no vuelve
+    localStorage.removeItem(POSITION_KEY);
     const context = audioContextRef.current;
     const audio = activeAudio();
     if (!context || !audio || audio.paused) {
@@ -424,7 +467,13 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   // En canciones cortas el fundido se limita a un tercio; si saltaste casi al final, a lo que queda.
   function onTimeUpdate(audio: HTMLAudioElement) {
     if (audio !== activeAudio()) return; // la que está saliendo no cuenta
+    if (resumeAtRef.current !== null) return; // aún no ha saltado a donde se quedó
     setPlaybackTime(audio.currentTime);
+    if (currentId && Math.floor(audio.currentTime) !== savedSecondRef.current) {
+      savedSecondRef.current = Math.floor(audio.currentTime);
+      localStorage.setItem(POSITION_KEY, serializePosition(currentId, audio.currentTime));
+    }
+    if (audio.paused) return; // saltar cerca del final en pausa no hace sonar la siguiente
     const remaining = audio.duration - audio.currentTime;
     const fade = Math.min(crossfade, audio.duration / 3, Math.max(remaining, 0.3)); // nunca más largo que lo que queda
     if (fade > 0 && !fadeTimerRef.current && remaining <= fade && queue[index + 1]) next(fade);
@@ -434,17 +483,44 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   // Desactivarlo vuelve al orden de la lista y sigue desde donde está la actual.
   function toggleShuffle() {
     const on = !shuffleOn;
-    setShuffleOn(on);
-    if (!current) return;
-    setQueue(on ? [current, ...shuffle(order.filter((t) => t.id !== current.id))] : order);
+    const mixed = on && current ? [current, ...shuffle(order.filter((t) => t.id !== current.id))] : order;
+    setPlayQueue({ ...playQueue, shuffled: on, queue: mixed });
   }
 
   // Una canción borrada sale de la cola; si era la que sonaba, se para el reproductor.
   function removeTrack(id: string) {
     if (id === currentId) close();
-    setQueue((q) => q.filter((t) => t.id !== id));
-    setOrder((o) => o.filter((t) => t.id !== id));
+    setPlayQueue((q) => dropFromQueue(q, id));
   }
+
+  // Al abrir la app: la cola, la canción y el segundo donde se quedó, en pausa (el navegador no deja sonar sin un clic).
+  useEffect(() => {
+    const saved = parseQueue(localStorage.getItem(QUEUE_KEY));
+    if (!saved) return;
+    const request = new AbortController();
+    async function restore(saved: SavedQueue) {
+      const response = await fetch("/api/tracks", { signal: request.signal });
+      if (!response.ok) return;
+      const back = restoreQueue(saved, (await response.json()) as PlayerTrack[]);
+      const audio = audiosRef.current[activeRef.current];
+      if (!back || !audio || startedRef.current || request.signal.aborted) return;
+      const seconds = parsePosition(localStorage.getItem(POSITION_KEY), back.current.id);
+      setPlayQueue(back.queue);
+      setSource(saved.source);
+      setCurrentId(back.current.id);
+      setPlaybackTime(seconds);
+      resumeAtRef.current = seconds;
+      audio.preload = "metadata"; // solo lo justo para saber la duración y poder saltar
+      audio.src = audioSrc(audio, back.current);
+    }
+    restore(saved).catch(() => {}); // sin servidor no hay nada que recuperar; lo guardado se queda para la próxima
+    return () => request.abort();
+  }, []);
+
+  // Guardar la cola cada vez que cambia. Sin canción no se toca: puede que aún no se haya recuperado la guardada.
+  useEffect(() => {
+    if (currentId) localStorage.setItem(QUEUE_KEY, serializeQueue(playQueue, currentId, source));
+  }, [playQueue, currentId, source]);
 
   // Cambiar el volumen: una rampa cortísima (setTargetAtTime) en vez de un salto, para que no haga "clic"
   useEffect(() => {
@@ -461,7 +537,12 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   function seek(seconds: number) {
     const audio = activeAudio();
     if (!audio || !current) return;
-    audio.currentTime = Math.min(Math.max(seconds, 0), audio.duration || (current.duration ?? 0));
+    const target = Math.min(Math.max(seconds, 0), audio.duration || (current.duration ?? 0));
+    if (resumeAtRef.current !== null) {
+      resumeAtRef.current = target; // recién recargada y sin duración todavía: irá ahí al conocerla
+      return setPlaybackTime(target);
+    }
+    audio.currentTime = target;
     setPlaybackTime(audio.currentTime); // la línea va ya a su sitio, sin esperar al próximo aviso del audio
   }
   const seekBy = (seconds: number) => seek((activeAudio()?.currentTime ?? 0) + seconds);
@@ -566,7 +647,12 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
 
   // Lo que ve el resto de la app. Solo cambia de verdad al cambiar de canción, pausar o barajar: useMemo devuelve el mismo
   // objeto mientras tanto, y así mover el volumen o abrir "sonando" no repinta la biblioteca.
-  const actions = useStableHandlers({ startQueue, syncQueue, toggle, removeTrack, togglePreview, stopPreview: () => stopPreview() });
+  const actions = useStableHandlers({ startQueue, syncQueue, toggle, removeTrack, togglePreview, playNext, stopPreview: () => stopPreview() });
+  const queueActions = useStableHandlers({
+    move: (from: number, to: number) => setPlayQueue((q) => moveInQueue(q, from, to)),
+    remove: (id: string) => setPlayQueue((q) => removeFromQueue(q, id)),
+    play: jumpTo,
+  });
   const context = useMemo(
     () => ({ currentId, playing, shuffleOn, source, preview, ...actions }),
     [currentId, playing, shuffleOn, source, preview, actions],
@@ -587,6 +673,9 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
     onPrevious: previous,
     onShuffle: toggleShuffle,
     onSeek: seek,
+    queue,
+    trackId: current?.id ?? "",
+    queueActions,
   };
 
   return (
@@ -613,6 +702,11 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
           }}
           onPlay={(e) => e.currentTarget === activeAudio() && setPlaying(true)}
           onPause={(e) => e.currentTarget === activeAudio() && setPlaying(false)}
+          onLoadedMetadata={(e) => {
+            if (resumeAtRef.current === null || e.currentTarget !== activeAudio()) return;
+            e.currentTarget.currentTime = resumeAtRef.current;
+            resumeAtRef.current = null;
+          }}
           onTimeUpdate={(e) => onTimeUpdate(e.currentTarget)}
           onEnded={(e) => e.currentTarget === activeAudio() && next(0)}
           preload="none"
@@ -638,7 +732,6 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
           <Player
             {...controls}
             ref={barRef}
-            trackId={current.id}
             cover={
               <span data-bar-cover className={`block ${view === "bar" ? "" : "opacity-0"}`}>
                 <CoverFade track={current} seconds={fadeSeconds} className="h-11 w-11 rounded" />
@@ -647,7 +740,7 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
             hidden={expanded}
             onExpand={() => setView("open")}
             position={index + 1}
-            queueLength={queue.length}
+            notice={notice}
             crossfade={crossfade}
             crossfadeOptions={CROSSFADE_OPTIONS}
             onCrossfade={saveCrossfade}

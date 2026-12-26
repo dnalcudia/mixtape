@@ -2,11 +2,13 @@
 // Pantalla "sonando": la canción actual a pantalla completa, con las ondas de fondo (las dibuja Waves, detrás).
 // Se abre desde la barra de reproducción. La portada hace el viaje de la barra a su sitio, y vuelve al cerrar.
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRuby, useT } from "@/i18n/I18nProvider";
 import { coverSrc } from "./Cover";
 import CoverFade from "./CoverFade";
-import { clock, CurrentTime, ProgressLine, ShuffleIcon, SkipIcon, VolumeControl } from "./playerParts";
+import type { PlayerTrack } from "./PlayerProvider";
+import QueuePanel, { type QueueActions } from "./QueuePanel";
+import { clock, CurrentTime, ProgressLine, QueueIcon, ShuffleIcon, SkipIcon, VolumeControl } from "./playerParts";
 import { useRest } from "./useRest";
 
 type Props = {
@@ -14,6 +16,8 @@ type Props = {
   title: string;
   artist: string;
   next: { id: string; cover: boolean | null; title: string; artist: string } | null;
+  queue: PlayerTrack[];
+  queueActions: QueueActions;
   fade: number; // segundos del fundido con el que entró la canción
   playing: boolean;
   duration: number;
@@ -52,6 +56,7 @@ export default function NowPlaying(props: Props) {
   const { onClose, onClosed } = props;
   const t = useT();
   const r = useRuby();
+  const [queueOpen, setQueueOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const travelRef = useRef<HTMLDivElement>(null);
   const restRef = useRef<HTMLDivElement>(null);
@@ -82,7 +87,7 @@ export default function NowPlaying(props: Props) {
 
   // Modo reposo: sonando y sin tocar nada, quedan la portada (que se va al centro) y las ondas. Al cambiar de canción
   // vuelve todo unos segundos, para ver cuál es.
-  const resting = useRest(playing && !closing, track.id);
+  const resting = useRest(playing && !closing && !queueOpen, track.id);
   useLayoutEffect(() => {
     const el = restRef.current!;
     if (!resting) {
@@ -189,15 +194,37 @@ export default function NowPlaying(props: Props) {
             </div>
           </div>
 
-          <p className="h-5 truncate text-xs text-neutral-600">
-            {next && (
-              <>
-                {r(t.player.upNext)} · <span className="text-neutral-500">{next.title}</span> · {next.artist}
-              </>
-            )}
-          </p>
+          {/* Cuál es la siguiente; al pulsarla, la cola entera */}
+          <button
+            onClick={() => setQueueOpen(true)}
+            className="group/queue flex h-5 items-center gap-3 text-left text-xs text-neutral-600 hover:text-neutral-300"
+            aria-expanded={queueOpen}
+            title={t.player.queue}
+          >
+            <span className="min-w-0 flex-1 truncate">
+              {next ? (
+                <>
+                  {r(t.player.upNext)} · <span className="text-neutral-500 group-hover/queue:text-neutral-100">{next.title}</span> · {next.artist}
+                </>
+              ) : (
+                r(t.player.queue)
+              )}
+            </span>
+            <QueueIcon />
+          </button>
         </div>
       </div>
+
+      {queueOpen && !closing && (
+        <QueuePanel
+          tracks={props.queue}
+          currentId={track.id}
+          playing={playing}
+          actions={props.queueActions}
+          onClose={() => setQueueOpen(false)}
+          className="fixed inset-x-3 bottom-3 z-20"
+        />
+      )}
     </div>
   );
 }

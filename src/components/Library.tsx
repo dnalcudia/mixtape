@@ -35,6 +35,7 @@ import SortControl from "./SortControl";
 import KeyAnalyzer from "./KeyAnalyzer";
 import KeyBadge from "./KeyBadge";
 import Cover from "./Cover";
+import DragHandle from "./DragHandle";
 import CoverFinder from "./CoverFinder";
 import Menu, { MenuInfo, MenuItem } from "./Menu";
 import { saveSort, useSort } from "./useSort";
@@ -332,6 +333,7 @@ export default function Library({ tracks: serverTracks, folders, folderId }: Pro
     select: toggleSelected,
     play,
     forget: player.removeTrack,
+    playNext: player.playNext,
     removeHere: (id) => startTransition(() => (folder ? removeFromPlaylist(folder.id, [id]) : undefined)),
     dragStart: onPointerDown,
     dragKey: onKeyDown,
@@ -626,6 +628,7 @@ type RowActions = {
   select: (id: string, on: boolean) => void;
   play: (track: LibraryTrack) => void;
   forget: (id: string) => void; // se va a borrar: que salga de la cola
+  playNext: (track: LibraryTrack) => void;
   removeHere: (id: string) => void; // quitarla de la carpeta abierta
   dragStart: (e: React.PointerEvent<HTMLElement>, index: number) => void;
   dragKey: (e: React.KeyboardEvent<HTMLElement>, index: number) => void;
@@ -682,17 +685,12 @@ const TrackRow = memo(function TrackRow({
     <li className={`group relative flex items-center gap-3.5 rounded-md py-2 ${pending ? "opacity-40" : ""}`}>
       {/* Asa para arrastrar, en el margen izquierdo: no le quita sitio a nada. touch-none: con el dedo, arrastra y no hace scroll */}
       {movable && (
-        <button
+        <DragHandle
+          title={track.title}
           onPointerDown={(e) => actions.dragStart(e, index)}
           onKeyDown={(e) => actions.dragKey(e, index)}
-          className="drag-handle absolute inset-y-0 -left-5 flex w-5 cursor-grab touch-none items-center text-neutral-600 opacity-0 group-hover:opacity-100 hover:text-neutral-300 focus-visible:opacity-100"
-          aria-label={t.library.move(track.title)}
-          title={t.library.moveHint}
-        >
-          <svg viewBox="0 0 8 14" className="h-3.5 w-2 fill-current" aria-hidden>
-            {[2, 7, 12].flatMap((y) => [1.5, 6.5].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.1" />))}
-          </svg>
-        </button>
+          className="-left-5"
+        />
       )}
       {selecting && (
         <input
@@ -754,6 +752,16 @@ const TrackRow = memo(function TrackRow({
       >
         {(close) => (
           <>
+            {!isCurrent && (
+              <MenuItem
+                onClick={() => {
+                  actions.playNext(track);
+                  close();
+                }}
+              >
+                {r(t.library.playNext)}
+              </MenuItem>
+            )}
             <MenuItem
               onClick={() => {
                 close();
