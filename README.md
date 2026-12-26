@@ -24,6 +24,8 @@ y SQLite como proyecto para aprender.
   orden. Una playlist descargada se convierte en carpeta.
 - **Reproductor**
   - Aleatorio, volumen igualado y fundido entre canciones. La cola sigue los cambios de la carpeta que suena.
+  - **Cola a la vista**: arrastra para ordenarla, quita canciones o pon una «a continuación» desde su menú. Al recargar la
+    página sigue donde estabas: misma cola, misma canción y mismo segundo.
   - Ondas de fondo que siguen el ritmo, con el color de la portada.
   - Pantalla **sonando**: la portada en grande y, si no tocas nada, un modo reposo solo con ella y las ondas.
 - **Exportar**

@@ -46,6 +46,16 @@ export function ShuffleIcon() {
   );
 }
 
+// Icono de la cola: una lista con la que suena arriba
+export function QueueIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+      <path d="M8 4h6.5M1.5 8.5h13M1.5 12.5h13" />
+      <path d="M1.5 1.5v5l4-2.5z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 // Por dónde va la canción: "1:32"
 export function CurrentTime() {
   return clock(usePlaybackSecond());

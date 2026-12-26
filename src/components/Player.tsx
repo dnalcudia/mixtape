@@ -1,10 +1,13 @@
 "use client";
-// Barra de reproducción fija abajo. La controla <PlayerProvider /> (componente "controlado");
-// no tiene estado propio.
+// Barra de reproducción fija abajo. La controla <PlayerProvider /> (componente "controlado"); lo único suyo es si la cola
+// está abierta.
 
+import { useState } from "react";
 import { useRuby, useT } from "@/i18n/I18nProvider";
 import Menu, { MenuInfo, MenuItem } from "./Menu";
-import { clock, CurrentTime, ProgressLine, ShuffleIcon, SkipIcon, VolumeControl } from "./playerParts";
+import type { PlayerTrack } from "./PlayerProvider";
+import QueuePanel, { type QueueActions } from "./QueuePanel";
+import { clock, CurrentTime, ProgressLine, QueueIcon, ShuffleIcon, SkipIcon, VolumeControl } from "./playerParts";
 
 type Props = {
   ref: React.Ref<HTMLDivElement>;
@@ -17,7 +20,9 @@ type Props = {
   playing: boolean;
   duration: number;
   position: number; // 3 → "3 de 12"
-  queueLength: number;
+  queue: PlayerTrack[];
+  queueActions: QueueActions;
+  notice: { id: string; title: string } | null; // recién añadida "a continuación": se dice un momento
   shuffle: boolean;
   crossfade: number; // segundos (0 = sin fundido)
   crossfadeOptions: number[];
@@ -34,10 +39,11 @@ type Props = {
 };
 
 export default function Player({ ref, ...props }: Props) {
-  const { cover, title, artist, playing, duration, position, queueLength, shuffle, crossfade, crossfadeOptions } = props;
+  const { cover, title, artist, playing, duration, position, queue, notice, shuffle, crossfade, crossfadeOptions } = props;
   const { onToggle, onNext, onPrevious, onShuffle, onCrossfade, onSeek, onClose, volume, onVolume, onMute, hidden, onExpand } = props;
   const t = useT();
   const r = useRuby();
+  const [queueOpen, setQueueOpen] = useState(false);
 
   return (
     <div
@@ -46,6 +52,20 @@ export default function Player({ ref, ...props }: Props) {
       inert={hidden}
       className={`group/player animate-slide-up fixed inset-x-0 bottom-0 z-20 border-t border-neutral-900 bg-[#0a0a0a] text-sm transition-transform duration-[420ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${hidden ? "translate-y-full" : ""}`}
     >
+      {queueOpen && !hidden && (
+        <QueuePanel
+          tracks={queue}
+          currentId={props.trackId}
+          playing={playing}
+          actions={props.queueActions}
+          onClose={() => setQueueOpen(false)}
+          className="absolute inset-x-3 bottom-full mb-3"
+        />
+      )}
+      <p className="sr-only" aria-live="polite">
+        {notice && `${t.player.upNext}: ${notice.title}`}
+      </p>
+
       <ProgressLine trackId={props.trackId} duration={duration} onSeek={onSeek} />
 
       <div className="mx-auto flex max-w-2xl items-center gap-4 px-6 pb-4">
@@ -59,7 +79,16 @@ export default function Player({ ref, ...props }: Props) {
           {cover}
           <span className="block min-w-0 flex-1">
             <span className="block truncate text-neutral-100 group-hover/open:text-white">{title}</span>
-            <span className="block truncate text-xs text-neutral-500">{artist}</span>
+            {/* key: al cambiar entre el artista y el aviso, aparece con un fundido */}
+            <span key={notice?.id} className="animate-fade block truncate text-xs text-neutral-500">
+              {notice ? (
+                <>
+                  {r(t.player.upNext)} · {notice.title}
+                </>
+              ) : (
+                artist
+              )}
+            </span>
           </span>
         </button>
         <div className="flex items-center gap-3 text-neutral-400">
@@ -77,10 +106,10 @@ export default function Player({ ref, ...props }: Props) {
             <SkipIcon />
           </button>
         </div>
-        {/* Posición en la cola: solo al pasar el ratón por el reproductor */}
-        {queueLength > 1 && (
+        {/* Posición en la cola: solo al pasar el ratón por el reproductor (con la cola abierta ya lo dice ella) */}
+        {queue.length > 1 && !queueOpen && (
           <span className="max-w-0 overflow-hidden whitespace-nowrap tabular-nums text-neutral-600 opacity-0 transition-all duration-300 group-hover/player:max-w-24 group-hover/player:opacity-100 group-focus-within/player:max-w-24 group-focus-within/player:opacity-100">
-            {r(t.player.of(position, queueLength))}
+            {r(t.player.of(position, queue.length))}
           </span>
         )}
         <span className="hidden tabular-nums text-neutral-500 sm:block">
@@ -97,10 +126,30 @@ export default function Player({ ref, ...props }: Props) {
         >
           <ShuffleIcon />
         </button>
+        {/* En ventana estrecha no cabe sin comerse el título: la cola se abre desde el menú ⋯ */}
+        <button
+          onClick={() => setQueueOpen(!queueOpen)}
+          className={`hidden sm:block ${queueOpen ? "text-neutral-100" : "text-neutral-600 hover:text-neutral-300"}`}
+          aria-expanded={queueOpen}
+          aria-label={t.player.queue}
+          title={t.player.queue}
+        >
+          <QueueIcon />
+        </button>
         {/* Menú ⋯ con los ajustes que se tocan poco (por ahora, el fundido entre canciones) */}
         <Menu up trigger="⋯" label={t.player.more} className="text-neutral-600 hover:text-neutral-300">
           {(close) => (
             <>
+              <div className="sm:hidden">
+                <MenuItem
+                  onClick={() => {
+                    setQueueOpen(true);
+                    close();
+                  }}
+                >
+                  {r(t.player.queue)}
+                </MenuItem>
+              </div>
               <MenuInfo>{r(t.player.crossfade)}</MenuInfo>
               {crossfadeOptions.map((seconds) => (
                 <MenuItem

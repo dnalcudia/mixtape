@@ -8,7 +8,8 @@ import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { dropIndex } from "@/lib/reorder";
 
-const EDGE = 100; // a esta distancia (px) del borde de la ventana, la página se desplaza sola
+const EDGE = 100; // a esta distancia (px) del borde de la ventana (o del contenedor), la lista se desplaza sola
+const SCROLLER = "[data-drag-scroll]"; // si la lista vive dentro de uno, se desplaza él y no la página
 const MAX_SCROLL = 18; // px por fotograma, pegado al borde
 
 // Animación "FLIP": se apunta dónde se ve cada fila (glide), se cambia la lista de golpe y, desde su sitio nuevo, cada una
@@ -63,6 +64,7 @@ export function useDragSort(onMove: (from: number, to: number) => void) {
     const rows = [...list.children] as HTMLElement[];
     const row = rows[from];
     stopGliding(rows); // si la anterior aún estaba llegando a su sitio, las medidas saldrían mal
+    const scroller = list.closest<HTMLElement>(SCROLLER);
     // Medidas al empezar, desde el principio de la lista: valen aunque la página se desplace o algo de arriba cambie de alto
     const listTop = () => list.getBoundingClientRect().top;
     const top = listTop();
@@ -96,8 +98,10 @@ export function useDragSort(onMove: (from: number, to: number) => void) {
     // Un bucle por fotograma: así la página sigue desplazándose con el puntero quieto junto al borde
     function tick() {
       if (!intact()) return finish(false);
-      const over = clientY < EDGE ? clientY - EDGE : Math.max(0, clientY - (window.innerHeight - EDGE));
-      if (over) window.scrollBy({ top: Math.max(-1, Math.min(1, over / EDGE)) * MAX_SCROLL, behavior: "instant" });
+      const { top: start, bottom: end } = scroller?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+      const edge = Math.min(EDGE, (end - start) / 5); // en una lista baja, que quede sitio donde no se desplaza
+      const over = clientY < start + edge ? clientY - (start + edge) : Math.max(0, clientY - (end - edge));
+      if (over) (scroller ?? window).scrollBy({ top: Math.max(-1, Math.min(1, over / edge)) * MAX_SCROLL, behavior: "instant" });
       update();
       frame = requestAnimationFrame(tick);
     }

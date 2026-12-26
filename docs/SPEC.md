@@ -329,3 +329,16 @@ id de YouTube, título, artista, álbum (opcional), año (opcional), duración, 
      (la primera vez), una frase y tres líneas de qué se puede hacer.
    - "mixtape" lleva al inicio, y herramientas tiene "← descargar".
    - Teclado: ↑ ↓ por los resultados, espacio escucha, Enter descarga.
+23. **Cola de reproducción a la vista**:
+   - Se abre con su icono en la barra (en ventana estrecha, desde "⋯") o pulsando "siguiente · …" en "sonando". Es la cola
+     entera: lo que ya sonó, atenuado; lo que suena, con su color; y lo que viene. Se abre por la que suena.
+   - Arrastrar (o ↑ / ↓ en el asa) ordena, × quita y pulsar una canción salta a ella. La que suena no se puede quitar.
+     Quitar de la cola no toca la carpeta ni la biblioteca.
+   - **"reproducir a continuación"** en el "⋯" de cada canción de la biblioteca: entra justo detrás de la que suena, y la barra
+     lo dice un momento. Si ya estaba en la cola, se mueve: una canción nunca está dos veces. Si no hay nada puesto, suena ya.
+   - Una cola tocada a mano conserva su orden: de la carpeta de la que salió solo le llegan las canciones nuevas (al final) y las
+     que se quitan. Reordenar la carpeta ya no la cambia (hasta que se empieza otra). Reglas en `playQueue.ts`, con tests.
+   - Con aleatorio, ordenar a mano cambia solo la baraja; al desactivarlo se vuelve al orden de la lista, sin las quitadas.
+   - **Al recargar** vuelven la cola, la canción, el segundo y el aleatorio, en pausa: el navegador no deja sonar sin un clic.
+     En localStorage van solo los ids y la posición (`savedPlayback.ts`, con tests); lo demás se pide a `GET /api/tracks`, así que
+     una canción borrada no vuelve. Cerrar con × lo olvida. Con dos pestañas abiertas, vale lo último que cambió.
